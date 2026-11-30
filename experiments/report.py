@@ -1,0 +1,391 @@
+"""Regenerate benchmark and pilot tables and plots from durable run outputs."""
+import csv
+import datetime
+import statistics
+from collections import Counter, defaultdict
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+from .common import OUT, ROOT, PROTOCOL, Run, atomic, read_json, save_json
+from .plan import CANDIDATES, FINAL, SCIENTIFIC
+from .queue import locked, refresh
+
+NAMES={"local":"LocalEpi","slice":"SliceEpi","cond":"CondEpi","epi":"EpiJEPA","align":"Alignment","sigreg":"SIGReg"}
+COLORS=dict(zip(NAMES,["#a33c2d","#007b78","#704494","#2666a4","#696969","#b37a00"]))
+COMPARISONS=(("cifar","reference"),("cifar","raw"),("imagenette","raw"))
+EVIDENCE=ROOT/"evidence"
+PLOTS=EVIDENCE/"figures"
+
+
+def table(path,rows):
+    cols=list(dict.fromkeys(k for row in rows for k in row))
+    import io
+    buf=io.StringIO()
+    w=csv.DictWriter(buf,fieldnames=cols)
+    w.writeheader()
+    w.writerows(rows)
+    atomic(path,lambda f:f.write(buf.getvalue().encode()))
+
+
+def load_rows(plan):
+    rows, traces, costs=[],{},[]
+    for job in plan.jobs.values():
+        if job["official"]:
+            continue
+        spec=Run(**job["run"])
+        path=spec.folder
+        result=read_json(path/"result.json",{})
+        state=read_json(path/"status.json",{})
+        hist=read_json(path/"history.json",[])
+        ini=read_json(path/"initial.json",{})
+        cal=read_json(path/"calibration.json",{})
+        conf=read_json(path/"config.json",{})
+        row=dict(key=spec.key,**job["run"],stage=job["stage"],status=job["status"],
+                 reason=state.get("reason",job.get("depends_on")),epoch=result.get("epochs",hist[-1]["epoch"] if hist else 0),
+                 target_epochs=spec.recipe["epochs"],A0=cal.get("A0"),S0=cal.get("S0"),inner_lr=cal.get("inner_lr"),
+                 calibration_attempts=len(cal.get("score_attempts",[])),experiment_revision=conf.get("code_revision"),
+                 gpu=conf.get("gpu"),artifact_directory=str(path))
+        final=result.get("final_fixed",{})
+        for k,loc in final.items():
+            for metric in ("trace","trace_ratio","effective_rank","participation_ratio","mean_norm","sample_norm","pairwise_distance"):
+                row[k+"_"+metric]=loc[metric]
+        for loc,metrics in result.get("metrics",{}).items():
+            for k,v in metrics.items():
+                row[loc+"_"+k]=v
+        if "online_final" in result:
+            row.update(online_final=result["online_final"],online_best=result["online_best"])
+        official=(read_json(path/"official.json") if plan.test_lock and spec.key in plan.test_lock["official_runs"] else None)
+        if official:
+            for loc,metrics in official["metrics"].items():
+                row[loc+"_test_accuracy"]=metrics["test_accuracy"]
+                row[loc+"_test_knn20"]=metrics["test_knn20"]
+            row["official_probe_seconds"]=official["seconds"]["official_probe"]
+        costspec=result.get("cost",state)
+        seconds=costspec.get("seconds",{})
+        peak=costspec.get("peak_allocated_bytes",costspec.get("peak_bytes",{}))
+        if seconds:
+            costs.append(dict(key=spec.key,status=row["status"],**{k+"_s":v for k,v in seconds.items()},
+                              **{k+"_peak_GiB":v/2**30 for k,v in peak.items()},official_probe_seconds=row.get("official_probe_seconds"),
+                              total_wall_s=costspec.get("total_wall_seconds"),total_gpu_h=costspec.get("total_gpu_hours")))
+            row["training_hours"]=seconds.get("training",0)/3600
+            row["peak_training_GiB"]=peak.get("training",0)/2**30
+        if hist:
+            row.update(final_score=hist[-1]["score"],final_normalized_score=hist[-1]["normalized_score"],
+                       examples_per_second=sum(h["steps"]*spec.recipe["batch"] for h in hist)/sum(h["training_seconds"] for h in hist))
+        rows.append(row)
+        traces[spec.key]=(ini,hist)
+    return rows,traces,costs
+
+
+def grouped(rows):
+    groups=defaultdict(list)
+    for r in rows:
+        if r["status"] in FINAL:
+            groups[(r["dataset"],r["norm"],r["method"],r["weight"],r["only"])].append(r)
+    result=[]
+    for key,rs in groups.items():
+        entry=dict(zip(("dataset","norm","method","weight","only"),key),seeds=",".join(str(r["seed"]) for r in rs),n=len(rs))
+        for col in ("backbone_validation_accuracy","backbone_test_accuracy","backbone_knn20","raw_head_trace","raw_head_trace_ratio",
+                    "raw_head_effective_rank","raw_head_participation_ratio","loss_input_effective_rank","training_hours",
+                    "peak_training_GiB","examples_per_second","online_final","online_best","final_normalized_score"):
+            values=[r[col] for r in rs if r.get(col) is not None]
+            if values:
+                entry[col+"_mean"]=statistics.mean(values)
+                entry[col+"_sample_sd"]=statistics.stdev(values) if len(values)>1 else None
+                entry[col+"_n"]=len(values)
+        result.append(entry)
+    return result
+
+
+def relevant(r,dataset,comparison):
+    if r["dataset"]!=dataset:
+        return False
+    norm="bn" if dataset=="cifar" and comparison=="reference" and r["method"]!="sigreg" else "raw"
+    return r["norm"]==norm
+
+
+def choice_weight(plan,dataset,comparison,method):
+    if method=="align": return 0.
+    if method=="sigreg": return 10. if dataset=="cifar" else .02
+    if method=="epi" and dataset=="cifar" and comparison=="reference": return .3
+    if method=="epi" and dataset=="imagenette": return .1
+    norm="bn" if comparison=="reference" else "raw"
+    return plan.selections.get(f"{dataset}/{norm}/{method}",{}).get("weight")
+
+
+def representative(rows,plan,dataset,comparison,method):
+    choices=[r for r in rows if relevant(r,dataset,comparison) and r["method"]==method and r["seed"]==0 and not r["only"]]
+    weight=choice_weight(plan,dataset,comparison,method)
+    if weight is None:
+        weight=.1 if dataset=="cifar" else .05
+    return next((r for r in choices if r["weight"]==weight),None)
+
+
+def plots(rows,traces,plan,pilots):
+    PLOTS.mkdir(parents=True,exist_ok=True)
+    paths=[]
+    def save(fig,name):
+        fig.tight_layout()
+        dest=PLOTS/(name+".png")
+        fig.savefig(dest,dpi=145,bbox_inches="tight")
+        plt.close(fig)
+        paths.append(name)
+    if pilots:
+        fig,ax=plt.subplots(figsize=(9,max(3,len(pilots)*.28)))
+        ax.barh([r["key"] for r in pilots],[r["images_per_second"] for r in pilots],color=[COLORS[r["method"]] for r in pilots])
+        ax.set_xlabel("Images per second over four updates, including first-step gradient diagnostics")
+        ax.set_title("Real-data profiles on one H100")
+        save(fig,"pilot_throughput")
+    final=[r for r in rows if r["status"] in FINAL]
+    if final:
+        fig,axes=plt.subplots(1,3,figsize=(14,4),sharey=True)
+        for ax,(ds,comp) in zip(axes,COMPARISONS):
+            for m in NAMES:
+                subset=[r for r in final if relevant(r,ds,comp) and r["method"]==m and not r["only"] and r["seed"]==0]
+                if not subset: continue
+                subset.sort(key=lambda r:r["weight"])
+                xs=[r["weight"] for r in subset]
+                ys=[r["backbone_validation_accuracy"]*100 for r in subset]
+                if xs==[0.]:
+                    ax.axhline(ys[0],label=NAMES[m],color=COLORS[m],ls=":")
+                else:
+                    ax.plot(xs,ys,"o-",label=NAMES[m],color=COLORS[m])
+            ax.set(xscale="log",xlabel="Regularization weight",title=f"{ds} · {comp}")
+            if ax.get_legend_handles_labels()[0]: ax.legend(fontsize=7)
+        axes[0].set_ylabel("Seed-0 frozen validation accuracy (%)")
+        save(fig,"validation_accuracy")
+    observed=any(h for _,h in traces.values())
+    if not observed: return paths
+    for kind,labels in [("variance_rank",("Raw-head trace / initial trace","Covariance effective rank")),
+                         ("scale_behavior",("Raw-head mean-vector norm","Score / fixed initial scale")),
+                         ("covariance_spectra",("Raw-head covariance eigenvalue","Backbone covariance eigenvalue")),
+                         ("training_cost",("Cumulative training GPU-hours","Training images per second"))]:
+        fig,axes=plt.subplots(2,3,figsize=(15,7),squeeze=False)
+        any_line=False
+        for col,(ds,comp) in enumerate(COMPARISONS):
+            for m in NAMES:
+                row=representative(rows,plan,ds,comp,m)
+                if not row: continue
+                ini,hist=traces[row["key"]]
+                if not hist: continue
+                points=[(0,ini)]+[(h["epoch"],h["fixed"]) for h in hist if "fixed" in h]
+                if not ini: continue
+                epochs=[e for e,_ in points]
+                locs=[f["raw_head"] for _,f in points]
+                ep=[h["epoch"] for h in hist]
+                name=f"{NAMES[m]} ({row['weight']:g})"
+                if kind=="variance_rank":
+                    pairs=[(epochs,[v["trace_ratio"] for v in locs]),(epochs,[v["effective_rank"] for v in locs])]
+                elif kind=="scale_behavior":
+                    pairs=[(epochs,[v["mean_norm"] for v in locs]),(ep,[h["normalized_score"] for h in hist])]
+                elif kind=="covariance_spectra":
+                    last_e,last=points[-1]
+                    name+=f" e{last_e}"
+                    pairs=[(np.arange(1,len(last[k]["spectrum"])+1),last[k]["spectrum"]) for k in ("raw_head","backbone")]
+                else:
+                    pairs=[(ep,np.cumsum([h["training_seconds"] for h in hist])/3600),
+                           (ep,[h["examples_per_second"] for h in hist])]
+                for line,(xs,ys) in enumerate(pairs):
+                    ax=axes[line,col]
+                    ax.plot(xs,ys,label=name,color=COLORS[m],lw=1.35,marker="." if len(xs)<20 else None)
+                    any_line=True
+            for line in range(2):
+                ax=axes[line,col]
+                ax.grid(alpha=.2)
+                ax.set_xlabel("Eigenvalue index" if kind=="covariance_spectra" else "Epoch")
+                if col==0: ax.set_ylabel(labels[line])
+                if line==0: ax.set_title(f"{ds} · {comp}")
+                if kind=="covariance_spectra" or (kind=="variance_rank" and line==0):
+                    ax.set_yscale("symlog",linthresh=1e-10)
+                if line==0 and ax.get_legend_handles_labels()[0]:
+                    ax.legend(fontsize=7)
+        if any_line: save(fig,kind)
+        else: plt.close(fig)
+    return paths
+
+
+def fmt(group,col,digits=2,mult=1):
+    values=[r[col]*mult for r in group if r.get(col) is not None]
+    if not values: return "—"
+    sd=f" ± {statistics.stdev(values):.{digits}f}" if len(values)>1 else ""
+    return f"{statistics.mean(values):.{digits}f}"+sd
+
+
+def comparison_report(lines,rows,plan,ds,comp):
+    selected={}
+    for m in ("align","sigreg","epi",*CANDIDATES):
+        w=choice_weight(plan,ds,comp,m)
+        selected[m]=[r for r in rows if relevant(r,ds,comp) and r["method"]==m and r["weight"]==w and not r["only"] and r["status"] in FINAL]
+    if not any(selected.values()):
+        lines.append("Frozen validation measurements for the fixed controls and selected configurations are pending.\n")
+        return
+    lines.extend(["| Method | Weight | Seeds | Frozen validation % | 20-NN % | Raw trace | Raw trace / init | Raw covariance rank | Loss-input rank | Training GPU-h |",
+                  "|---|---:|---|---:|---:|---:|---:|---:|---:|---:|"])
+    for m,rs in selected.items():
+        if not rs: continue
+        seeds=", ".join(str(r["seed"]) for r in rs)
+        lines.append(f"| {NAMES[m]} | {rs[0]['weight']:g} | {seeds} | {fmt(rs,'backbone_validation_accuracy',2,100)} | {fmt(rs,'backbone_knn20',2,100)} | {fmt(rs,'raw_head_trace',4)} | {fmt(rs,'raw_head_trace_ratio',4)} | {fmt(rs,'raw_head_effective_rank',2)} | {fmt(rs,'loss_input_effective_rank',2)} | {fmt(rs,'training_hours',2)} |")
+    if ds=="imagenette":
+        lines.extend(["","| Method | λ | Final online % | Best online % | Frozen validation % |","|---|---:|---:|---:|---:|"])
+        shown=[r for r in rows if r["dataset"]==ds and r["status"] in FINAL and r["method"]=="epi" and r["weight"]==.2 and not r["only"]]
+        for rs in [*selected.values(),shown]:
+            if rs:
+                lines.append(f"| {NAMES[rs[0]['method']]} | {rs[0]['weight']:g} | {fmt(rs,'online_final',2,100)} | {fmt(rs,'online_best',2,100)} | {fmt(rs,'backbone_validation_accuracy',2,100)} |")
+    lines.append("")
+
+
+def report():
+    EVIDENCE.mkdir(exist_ok=True)
+    with locked(OUT/"locks/manifest.lock"):
+        plan=refresh()
+    rows,traces,costs=load_rows(plan)
+    groups=grouped(rows)
+    table(EVIDENCE/"runs.csv",rows)
+    table(EVIDENCE/"groups.csv",groups)
+    table(EVIDENCE/"cost.csv",costs)
+    save_json(EVIDENCE/"aggregate.json",dict(rows=rows,groups=groups,contingent=plan.reservations,selections=plan.selections))
+    trajectory=[]
+    for r in rows:
+        ini,hist=traces[r["key"]]
+        for ep,fixed in ([(0,ini)] if ini else [])+[(h["epoch"],h["fixed"]) for h in hist if "fixed" in h]:
+            for loc,values in fixed.items():
+                trajectory.append(dict(key=r["key"],epoch=ep,location=loc,**{k:values[k] for k in
+                    ("trace","trace_ratio","effective_rank","participation_ratio","rank_fraction","mean_norm","sample_norm","pairwise_distance","collapsed")}))
+    table(EVIDENCE/"trajectories.csv",trajectory)
+    pilots=[]
+    for r in plan.pilots.values():
+        spec=Run(**r["run"])
+        res=read_json(spec.folder/"result.json")
+        if not res: continue
+        h=read_json(spec.folder/"history.json")[-1]
+        pilots.append(dict(key=spec.key,dataset=spec.dataset,method=spec.method,norm=spec.norm,S0=res["calibration"]["S0"],
+                           last_trace_ratio=h["fixed"]["raw_head"]["trace_ratio"],loss=h["loss"],score=h["score"],
+                           alignment_grad_norm=h["alignment_grad_norm"],regularizer_grad_norm=h["regularizer_grad_norm"],
+                           covariance_rank=h["fixed"]["raw_head"]["effective_rank"],images_per_second=h["examples_per_second"],
+                           training_peak_GiB=res["cost"]["peak_allocated_bytes"]["training"]/2**30))
+    table(EVIDENCE/"pilot_profiles.csv",pilots)
+    attempts=[]
+    for kind in ("pilots","runs"):
+        for path in sorted((OUT/kind).glob("*/*.log")):
+            log=path.read_text(errors="replace").splitlines()
+            errors=[line for line in log if ("Error:" in line or "Exception:" in line) and not line.startswith(" ")]
+            attempts.append(dict(kind=kind,key=path.parent.name,attempt=path.name,log=str(path),
+                                 error=errors[-1] if errors else None,last_line=log[-1] if log else None))
+    table(EVIDENCE/"attempts.csv",attempts)
+    figures=plots(rows,traces,plan,pilots)
+    stamp=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    counts=Counter(r["status"] for r in rows)
+    lines=["# EpiJEPA study results","",f"Snapshot at {stamp}. The resolved benchmark training manifest contains "+", ".join(f"{v} {k}" for k,v in sorted(counts.items()))+
+           f". An additional {len(plan.reservations)} groups depend on earlier measurements. The run table includes every resolved configuration, seed, epoch count, failure reason and artifact path. [Per-run observations](evidence/runs.csv) · [Manifest](../artifacts/manifest.json)","",
+           "## External reference results","",
+           "| Measurement | Alignment | EpiJEPA | SIGReg |","|---|---:|---:|---:|",
+           "| CIFAR validation backbone, three seeds | 68.19 ± 0.43 | 77.55 ± 0.61 | 78.41 ± 0.22 |",
+           "| CIFAR official test backbone, three seeds | 68.50 ± 0.35 | 76.64 ± 0.36 | 77.53 ± 0.34 |",
+           "| Imagenette frozen validation backbone | 23.31 at 231 epochs | 87.16 at λ=0.1 and 87.67 at λ=0.2 | 90.22 at λ=0.02 |","",
+           "These are published percentages. The reference CIFAR embedding covariance ranks are 58.4 for post-BN EpiJEPA and 24.7 for raw SIGReg. The original score-only EpiJEPA validation backbone reached 44.21 ± 0.63% on CIFAR with output BN and 37.35% on Imagenette. [Pinned reference results](https://github.com/the-puzzler/epijepa/blob/0d43616d8c362c97cbf431e6a1cc69a87545d17b/README.md)","",
+           "## Reproduction of fixed controls",""]
+    for m,w,n,external in [("align",0.,"bn",68.19),("epi",.3,"bn",77.55),("sigreg",10.,"raw",78.41)]:
+        rs=[r for r in rows if r["dataset"]=="cifar" and r["method"]==m and r["norm"]==n and r["weight"]==w and not r["only"] and r["status"] in FINAL]
+        text=f"{NAMES[m]} has {len(rs)}/3 full-schedule CIFAR probe results"
+        if rs: text+=f", with validation accuracy {fmt(rs,'backbone_validation_accuracy',2,100)}%"
+        if len(rs)==3:
+            difference=statistics.mean(r["backbone_validation_accuracy"] for r in rs)*100-external
+            text+=f" and a {difference:+.2f} percentage-point difference from the published validation mean"
+            if abs(difference)>2: text+=". The difference exceeds the predeclared 2-point investigation threshold"
+        lines.append(text+".")
+    lines.extend(["","## Reference recipes on CIFAR-10","",
+                  "Alignment, EpiJEPA and the three candidates use non-affine output BatchNorm. SIGReg uses raw outputs. Accuracies refer to the backbone. Multiple seeds are summarized with the sample SD.",""])
+    comparison_report(lines,rows,plan,"cifar","reference")
+    lines.extend(["## Standalone comparison on CIFAR-10","","The loss receives raw head outputs in every arm. Backbone normalization is retained.",""])
+    comparison_report(lines,rows,plan,"cifar","raw")
+    lines.extend(["## Imagenette transfer","","Both comparisons share the raw projector. The selected result is exploratory and validation-selected.",""])
+    comparison_report(lines,rows,plan,"imagenette","raw")
+    lines.extend(["## Official CIFAR test","","The global lock permits evaluations only after all potentially dependent CIFAR selections resolve.",""])
+    off=[r for r in rows if r.get("backbone_test_accuracy") is not None]
+    if off:
+        lines.extend(["| Normalization | Method | β | Seeds | Official backbone % | Official 20-NN % |","|---|---|---:|---:|---:|---:|"])
+        for g in groups:
+            rs=[r for r in off if all(r[k]==g[k] for k in ("dataset","norm","method","weight","only"))]
+            if rs:
+                lines.append(f"| {g['norm']} | {NAMES[g['method']]} | {g['weight']:g} | {len(rs)} | {fmt(rs,'backbone_test_accuracy',2,100)} | {fmt(rs,'backbone_test_knn20',2,100)} |")
+    else:
+        lines.append("No new official-test measurement is available.")
+    lines.extend(["","## Candidate outcomes",""])
+    for m in CANDIDATES:
+        rs=[r for r in rows if r["method"]==m]
+        measured=[r for r in rs if r["status"] in FINAL and not r["only"]]
+        lines.extend(["### "+NAMES[m],""])
+        if not measured:
+            lines.append(f"No full-schedule frozen probe for {NAMES[m]} is available. The matched experiments have yet to establish variance retention, dimensional diversity, semantic accuracy or relative training cost.")
+        if measured:
+            vals=[r["backbone_validation_accuracy"]*100 for r in measured]
+            lines.append(f"The {len(measured)} full-schedule runs with agreement span {min(vals):.2f}%–{max(vals):.2f}% frozen validation accuracy across the measured recipes and weights.")
+        for ds,comp in COMPARISONS:
+            screen=[r for r in measured if relevant(r,ds,comp) and r["seed"]==0]
+            if len(screen)>=3:
+                from scipy.stats import spearmanr
+                scores=[r["final_normalized_score"] for r in screen]
+                associations=[]
+                for col,label in (("backbone_validation_accuracy","backbone accuracy"),("raw_head_trace","raw trace"),
+                                  ("raw_head_sample_norm","sample norm"),("raw_head_effective_rank","covariance rank")):
+                    outcomes=[r[col] for r in screen]
+                    if len(set(scores))>1 and len(set(outcomes))>1:
+                        associations.append(f"{label} {float(spearmanr(scores,outcomes).statistic):+.2f}")
+                if associations:
+                    lines.append(f"Across {len(screen)} completed seed-0 weights on {ds} {comp}, the Spearman correlations of the final normalized score are "+", ".join(associations)+". These associations use the same validation sweep as selection.")
+            w=choice_weight(plan,ds,comp,m)
+            selected=[r for r in measured if relevant(r,ds,comp) and r["weight"]==w]
+            if not selected: continue
+            t=fmt(selected,"raw_head_trace_ratio",4)
+            score=fmt(selected,"final_normalized_score",3)
+            text=f"For {ds} {comp}, the selected weight {w:g} gives raw-head trace {fmt(selected,'raw_head_trace',4)} ({t}× initialization), covariance rank {fmt(selected,'raw_head_effective_rank')} and participation ratio {fmt(selected,'raw_head_participation_ratio')}. The final normalized score is {score} and mean sample norm is {fmt(selected,'raw_head_sample_norm')}. Frozen backbone accuracy is {fmt(selected,'backbone_validation_accuracy',2,100)}% and 20-NN is {fmt(selected,'backbone_knn20',2,100)}%. Training costs {fmt(selected,'training_hours')} GPU-hours at {fmt(selected,'examples_per_second',1)} images/s."
+            comps=[]
+            for base in ("align","epi","sigreg"):
+                refw=choice_weight(plan,ds,comp,base)
+                ref=[r for r in rows if relevant(r,ds,comp) and r["method"]==base and r["weight"]==refw and not r["only"] and r["status"] in FINAL]
+                if ref:
+                    diff=100*(statistics.mean(r["backbone_validation_accuracy"] for r in selected)-statistics.mean(r["backbone_validation_accuracy"] for r in ref))
+                    comps.append(f"{diff:+.2f} points versus {NAMES[base]}")
+            if comps: text+=" The backbone validation differences are "+", ".join(comps)+"."
+            lines.append(text)
+        failed=[r for r in rs if r["status"] in {"diverged","collapsed","invalid_calibration"}]
+        if failed: lines.append(f"{len(failed)} configurations have recorded scientific failure flags. Their terminal reasons and observed metrics remain in the run table.")
+        only=[r for r in rs if r["only"] and r["status"] in FINAL]
+        if only: lines.append(f"{len(only)} full-schedule score-only trials have frozen probe measurements. [Per-configuration means and sample SDs](evidence/groups.csv)")
+        lines.append("")
+    lines.extend(["## Search accounting, ablations and incomplete work",""])
+    stages=Counter(str(r["stage"]) for r in rows)
+    lines.append("Resolved training trial counts by stage are "+", ".join(f"{k} ({v})" for k,v in sorted(stages.items()))+". The initial CIFAR candidate screen uses one seed per coefficient. The two best eligible configurations receive two further seeds. [Configuration groups](evidence/groups.csv) · [Validation selections and contingent slots](evidence/aggregate.json)")
+    ablated=[g for g in groups if g["only"]]
+    if ablated:
+        lines.extend(["","| Score-only ablation | Norm | Seeds | Backbone validation % | Raw trace / init | Covariance rank |",
+                      "|---|---|---|---:|---:|---:|"])
+        for g in ablated:
+            rs=[r for r in rows if all(r[k]==g[k] for k in ("dataset","method","norm","weight","only")) and r["status"] in FINAL]
+            lines.append(f"| {g['dataset']} {NAMES[g['method']]} | {g['norm']} | {g['seeds']} | {fmt(rs,'backbone_validation_accuracy',2,100)} | {fmt(rs,'raw_head_trace_ratio',4)} | {fmt(rs,'raw_head_effective_rank')} |")
+    failed=[r for r in rows if r["status"] in {"blocked","diverged","invalid_calibration","collapsed"}]
+    if failed:
+        lines.extend(["","| Run | Status | Last complete epoch | Reason |","|---|---|---:|---|"])
+        for r in failed: lines.append(f"| {r['key']} | {r['status']} | {r['epoch']} | {r['reason'] or 'Raw-head trace below the declared threshold'} |")
+    lines.extend(["","## Implementation checks and cost","","FP64 directional derivatives cover each candidate and both halves of the held-out rollout. On CIFAR, a deterministic small-batch check reproduced calibration, one AdamW update and BatchNorm state for all three reference controls. A CPU continuation check reproduced the model, optimizer, calibration and RNG states exactly. [Candidate checks](evidence/candidate-validation.txt) · [Reference and resume checks](evidence/protocol-validation.txt)",""])
+    replay=read_json(EVIDENCE/"imagenette-resume.json")
+    if replay:
+        lines.append(f"On a real Imagenette CUDA continuation, the next image tensor, batch IDs, learning rates and scaler matched. The maximum next-loss difference was {replay['max_loss_difference']:.3g}. The largest parameter or buffer difference after the update was {replay['max_parameter_or_buffer_difference']:.3g}. [GPU replay evidence](evidence/imagenette-resume.json)")
+    lines.extend(["",f"{len(pilots)} four-update real-data profiles have measurements at the prescribed input shapes. Their timings include startup and the first-step gradient diagnostic. [Pilot measurements](evidence/pilot_profiles.csv) · [Measured benchmark phase costs](evidence/cost.csv)","",
+                  "In the fixed synthetic check all three methods assigned a positive score to a constant input. This establishes a failure mode of the score and leaves trained-representation behavior to the benchmark measurements. [Scores and perturbation responses](evidence/synthetic.json)","",
+                  "The plots use seed 0. Where selection is pending, trajectory panels show β=0.1 or λ=0.05 for candidates. Spectrum legends give the last measured epoch. The cost and trajectory panels can include ongoing runs.",""])
+    startup=[r for r in attempts if r["error"] and "No such file or directory: 'git'" in r["error"]]
+    if startup:
+        lines.append(f"The first Imagenette profiling job recorded {len(startup)} startup failures because its container lacked the Git executable. Reading the mounted checkout revision directly allowed the rerun to proceed. [Attempt log inventory](evidence/attempts.csv)")
+        lines.append("")
+    for fig in figures: lines.append(f"- [{fig.replace('_',' ').capitalize()}](evidence/figures/{fig}.png)")
+    lines.extend(["","[Launch, resume, evaluation and regeneration commands](METHOD.md) · [Raw-feature trajectories](evidence/trajectories.csv) · [Reference audit](REFERENCE_AUDIT.md)",""])
+    atomic(ROOT/"RESULTS.md",lambda f:f.write("\n".join(lines).encode()))
+    print("Generated",len(rows),"training rows,",len(groups),"measured configuration groups and",len(figures),"figures",flush=True)
+
+
+if __name__=="__main__":
+    report()

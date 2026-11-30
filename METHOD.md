@@ -54,7 +54,10 @@ OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 ../.venv/bin/python -m pytest -q tests
 python3 -m experiments.submit --account snow.research.er profile cifar
 python3 -m experiments.submit --account snow.research.er profile imagenette
 
-# Launch or resume independent workers, including staged selection and evaluation
+# Maintain the study worker pools, perform staged selection, and resume on interruption
+../.venv/bin/python -u -m experiments.supervise --account snow.research.er --cifar-workers 16 --imagenette-workers 12
+
+# Alternatively launch batches of independent workers directly
 python3 -m experiments.submit --account snow.research.er worker cifar --count 8
 python3 -m experiments.submit --account snow.research.er worker imagenette --count 8
 ../.venv/bin/python -m experiments.queue manifest
