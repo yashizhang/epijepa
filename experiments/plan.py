@@ -116,7 +116,15 @@ class Plan:
         for m in CANDIDATES:
             rows=[add(m,w) for w in PROTOCOL["imagenette"]["weights"]]
             if not all(r["status"] in SCIENTIFIC for r in rows):
-                self.reserve("imagenette",m,"raw","4-only",[0],1,"five frozen validation results or scientific failures")
+                # Lambda disappears from -S/S0. Once all five trials resolve the
+                # same auxiliary settings, every possible selection has this arm.
+                calibrations=[read_json(Run(**r["run"]).folder/"calibration.json",{}) for r in rows]
+                valid=[c for c in calibrations if c.get("score_attempts") and c["score_attempts"][-1]["valid"]]
+                if len(valid)==len(rows) and len({(c["inner_lr"],c["S0"]) for c in valid})==1:
+                    ablation=add(m,1.,stage="4-only",only=True)
+                    ablation["dispatch_basis"]="identical fixed auxiliary settings and S0 for every possible selected lambda"
+                else:
+                    self.reserve("imagenette",m,"raw","4-only",[0],1,"selected or uniquely determined auxiliary configuration")
                 continue
             ranked=sorted((r for r in rows if r["status"]=="completed"),key=lambda r:(-self.accuracy(r),r["run"]["weight"]))
             best=ranked[0] if ranked else None

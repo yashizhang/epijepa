@@ -61,3 +61,16 @@ def test_imagenette_selection_uses_frozen_and_requests_confirmation(tmp_path,mon
     assert len([r for r in plan.jobs.values() if r["stage"]=="4-only"])==3
     rows=[r for r in plan.jobs.values() if r["stage"]=="4-confirm"]
     assert sorted(r["run"]["method"] for r in rows)==["epi","epi","sigreg","sigreg","slice","slice"]
+
+
+def test_unavoidable_score_only_arm_is_independent_of_lambda_selection(tmp_path,monkeypatch):
+    monkeypatch.setattr(common,"OUT",tmp_path)
+    plan=Plan().build()
+    trials=[r for r in plan.jobs.values() if r["run"]["dataset"]=="imagenette" and r["run"]["method"]=="slice"]
+    for r in trials:
+        spec=Run(**r["run"])
+        save_json(spec.folder/"calibration.json",{"inner_lr":.01,"S0":.002,"score_attempts":[{"valid":True}]})
+    plan=Plan().build()
+    only=[r for r in plan.jobs.values() if r["stage"]=="4-only"]
+    assert len(only)==1 and only[0]["run"]["method"]=="slice"
+    assert "imagenette/raw/slice" not in plan.selections
