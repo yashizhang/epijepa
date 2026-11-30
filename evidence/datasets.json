@@ -1,0 +1,16 @@
+[
+  {
+    "archive": "cifar-10-python.tar.gz",
+    "source": "https://www.cs.toronto.edu/~kriz/cifar-10-python.tar.gz",
+    "size": 170498071,
+    "md5": "c58f30108f718f92721af3b95e74349a",
+    "sha256": "6d958be074577803d12ecdefd02955f39262c83c16fe9348329d7fe0b5c001ce"
+  },
+  {
+    "archive": "imagenette2-160.tgz",
+    "source": "https://s3.amazonaws.com/fast-ai-imageclas/imagenette2-160.tgz",
+    "size": 99003388,
+    "md5": "e793b78cc4c9e9a4ccc0c1155377a412",
+    "sha256": "64d0c4859f35a461889e0147755a999a48b49bf38a7e0f9bd27003f10db02fe5"
+  }
+]
