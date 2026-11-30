@@ -5,6 +5,7 @@ import statistics
 from collections import Counter
 from pathlib import Path
 
+import numpy as np
 import torch
 
 from .common import OUT, ROOT, Run, read_json, save_json
@@ -99,12 +100,31 @@ def inspect_artifacts(spec, errors):
         check(attempt["valid"] and len(attempt["raw_scores"]) == len(attempt["normalized"]) == 4, "four calibrated scores")
     history = read_json(folder / "history.json", [])
     times = [(0, read_json(folder / "initial.json", {}))] + [(h["epoch"], h["fixed"]) for h in history if "fixed" in h]
+    initial = times[0][1]
     for epoch, locations in times:
         for name, dim in (("backbone", 512), ("raw_head", spec.recipe["dim"]), ("loss_input", spec.recipe["dim"])):
             metrics = locations.get(name, {})
             check(len(metrics.get("spectrum", [])) == len(metrics.get("coordinate_sd", [])) == dim, f"{name} dimension at epoch {epoch}")
             check(len(metrics.get("sd_quantiles", [])) == 7 and len(metrics.get("sensitivity", {})) == 3, f"{name} scale diagnostics at epoch {epoch}")
             check(len(metrics.get("numerical_rank_relative", {})) == 3 and len(metrics.get("numerical_rank_absolute", {})) == 2, f"{name} numerical rank at epoch {epoch}")
+            eigenvalues = np.asarray(metrics.get("spectrum", []), dtype=float)
+            if len(eigenvalues) != dim:
+                continue
+            trace = eigenvalues.sum()
+            positive = eigenvalues[eigenvalues > 0]
+            probabilities = positive / trace if trace else positive
+            rank = np.exp(-np.sum(probabilities * np.log(probabilities))) if trace else 0.
+            pr = 1. / np.sum(probabilities**2) if trace else 0.
+            summary = [metrics["trace"], metrics["effective_rank"], metrics["participation_ratio"]]
+            check(np.allclose([trace, rank, pr], summary, rtol=1e-10, atol=1e-30), f"{name} covariance invariants at epoch {epoch}")
+            coordinate_trace = np.square(metrics["coordinate_sd"]).sum()
+            check(np.isclose(coordinate_trace, trace, rtol=1e-9, atol=1e-30), f"{name} covariance trace vs coordinate variance at epoch {epoch}")
+            initial_trace = initial[name]["trace"]
+            ratio = trace / initial_trace if initial_trace > 0 else None
+            same_ratio = metrics["trace_ratio"] is None if ratio is None else np.isclose(ratio, metrics["trace_ratio"], rtol=1e-10, atol=1e-30)
+            check(same_ratio, f"{name} trace ratio at epoch {epoch}")
+            flags = {str(t): bool(trace == 0 or (ratio is not None and ratio < t)) for t in (1e-5, 1e-4, 1e-3)}
+            check(metrics["sensitivity"] == flags and metrics["collapsed"] == flags["0.0001"], f"{name} collapse flags at epoch {epoch}")
     if result:
         path = folder / "checkpoint.pt"
         check(result["status"] == status, "full-probe status differs from terminal state")
