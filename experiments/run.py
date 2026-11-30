@@ -73,6 +73,8 @@ def run_epoch(adapter, epoch, cal, timer, monitor, limit):
 
 
 def execute(spec, dev, *, stop_epoch=None):
+    started = time.perf_counter()
+    previous_wall = 0.
     f = spec.folder
     f.mkdir(parents=True,exist_ok=True)
     status = read_json(f/"status.json",{})
@@ -108,6 +110,7 @@ def execute(spec, dev, *, stop_epoch=None):
         restore_rng(ck["rng"])
         epoch, cal, initial, history = ck["epoch"], ck["calibration"], ck["initial"], ck["history"]
         timer.values, timer.peaks = ck["seconds"], ck["peak_bytes"]
+        previous_wall = ck.get("wall_seconds",sum(timer.values.values()))
         del ck
     else:
         initial = measure_features(adapter,timer)
@@ -141,7 +144,8 @@ def execute(spec, dev, *, stop_epoch=None):
             save_checkpoint(path,dict(run=resolved["run"],code_sha256=resolved["code_sha256"],net=adapter.net.state_dict(),
                                       optimizer=adapter.opt.state_dict(),adapter=adapter.state_dict(),rng=rng_state(cuda),
                                       streams=adapter.streams.state_dict(),epoch=e+1,history=history,initial=initial,
-                                      calibration=cal,seconds=timer.values.copy(),peak_bytes=timer.peaks.copy()))
+                                      calibration=cal,seconds=timer.values.copy(),peak_bytes=timer.peaks.copy(),
+                                      wall_seconds=previous_wall+time.perf_counter()-started))
         save_json(f/"history.json",history)
         progress(spec,"running",phase="training",epoch=e+1,epochs=epochs,seconds=timer.values,peak_bytes=timer.peaks)
         print(f"{spec.key} epoch {e+1}/{epochs} loss={log['loss']:.6g} images/s={log['examples_per_second']:.1f}",flush=True)
@@ -154,7 +158,8 @@ def execute(spec, dev, *, stop_epoch=None):
     final = history[-1]
     status = "collapsed" if final["fixed"]["raw_head"]["collapsed"] else "completed"
     timings = dict(seconds=timer.values,peak_allocated_bytes=timer.peaks,
-                   total_wall_seconds=sum(timer.values.values()),gpu_hours={k:v/3600 if cuda else 0 for k,v in timer.values.items()})
+                   total_wall_seconds=previous_wall+time.perf_counter()-started,gpu_hours={k:v/3600 if cuda else 0 for k,v in timer.values.items()})
+    timings["total_gpu_hours"] = timings["total_wall_seconds"]/3600 if cuda else 0.
     result = dict(run=resolved["run"],status=status,epochs=epochs,updates=updates*epochs,metrics=metrics,
                   calibration=cal,final_fixed=final["fixed"],cost=timings,code_revision=resolved["code_revision"])
     if spec.dataset == "imagenette" and not spec.pilot:
