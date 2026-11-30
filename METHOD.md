@@ -79,6 +79,7 @@ python3 -m experiments.submit --account snow.research.er worker imagenette --cou
 # Regenerate measured tables, result figures and report from saved artifacts
 OPENBLAS_NUM_THREADS=2 ../.venv/bin/python -m experiments.report
 ../.venv/bin/python -m experiments.audit_results
+../.venv/bin/python -m experiments.revisions
 ```
 
 Scientific failures write the raw objective diagnostics. The terminal-state instrumentation also snapshots the encoder, optimizer, auxiliary and process RNGs after a failing forward. For early failures predating that instrumentation, a separate diagnostic replay can reconstruct a checkpoint under the same seed and configuration, capped at the originally failed epoch. Each replay records whether the failure step matched.

@@ -33,3 +33,5 @@ On 30 November 2026 the nine prescribed CIFAR control runs finished. Across seed
 ## Execution resources
 
 The study uses one H100, 16 CPUs and 128 GB per EAI job under `snow.research.er`. An initial pool had 16 CIFAR and 12 Imagenette workers. After the scheduler placed all 28, seven additional single-GPU workers took the seven remaining independent Imagenette seed-0 weights. The number of prescribed training configurations and per-run update budgets stayed fixed. The first Imagenette profile job encountered a missing Git executable before model initialization. The successful retry read the checked-out ref from the mounted Git metadata. [EAI submission receipts](../artifacts/submissions) · [Archive checksums](evidence/datasets.json)
+
+The training-source fingerprint for each configuration is independently reconstructed from Git objects, including any instrumentation revision. [Per-run code provenance](evidence/code_provenance.csv)
