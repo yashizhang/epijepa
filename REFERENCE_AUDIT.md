@@ -27,3 +27,7 @@ The three candidate scores measure finite-budget properties of the declared dens
 ## Reproduction check
 
 On 30 November 2026 the nine prescribed CIFAR control runs finished. Across seeds 0, 1 and 2, validation backbone accuracy was 68.10 ± 0.79% for alignment, 77.65 ± 0.50% for EpiJEPA and 78.36 ± 0.71% for SIGReg. Each mean was within 0.11 percentage points of its published counterpart, below the predeclared two-point investigation threshold. Mean validation loss-input covariance ranks were 1.00, 58.38 and 24.76. Hyperparameter selection continued from validation. [Per-seed comparison](evidence/reproduction.csv)
+
+## Execution resources
+
+The study uses one H100, 16 CPUs and 128 GB per EAI job under `snow.research.er`. An initial pool had 16 CIFAR and 12 Imagenette workers. After the scheduler placed all 28, seven additional single-GPU workers took the seven remaining independent Imagenette seed-0 weights. The number of prescribed training configurations and per-run update budgets stayed fixed. The first Imagenette profile job encountered a missing Git executable before model initialization. The successful retry read the checked-out ref from the mounted Git metadata. [EAI submission receipts](../artifacts/submissions) · [Archive checksums](evidence/datasets.json)

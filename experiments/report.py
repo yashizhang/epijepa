@@ -297,13 +297,16 @@ def report():
                            training_peak_GiB=res["cost"]["peak_allocated_bytes"]["training"]/2**30))
     table(EVIDENCE/"pilot_profiles.csv",pilots)
     attempts=[]
-    for kind in ("pilots","runs"):
+    for kind in ("pilots","runs","failure-replays/runs"):
         for path in sorted((OUT/kind).glob("*/*.log")):
             log=path.read_text(errors="replace").splitlines()
             errors=[line for line in log if ("Error:" in line or "Exception:" in line) and not line.startswith(" ")]
             attempts.append(dict(kind=kind,key=path.parent.name,attempt=path.name,log=str(path),
                                  error=errors[-1] if errors else None,last_line=log[-1] if log else None))
     table(EVIDENCE/"attempts.csv",attempts)
+    replays=[dict(key=p.parent.name,**read_json(p)) for p in sorted((OUT/"runs").glob("*/failure-replay.json"))]
+    if replays:
+        table(EVIDENCE/"failure_replays.csv",replays)
     figures=plots(rows,traces,plan,pilots)
     stamp=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     counts=Counter(r["status"] for r in rows)
@@ -412,6 +415,10 @@ def report():
                   "In the fixed synthetic check all three methods assigned a positive score to a constant input. This establishes a failure mode of the score and leaves trained-representation behavior to the benchmark measurements. [Scores and perturbation responses](evidence/synthetic.json)","",
                   "The plots use seed 0. Where selection is pending, trajectory panels show β=0.1 or λ=0.05 for candidates. Spectrum legends give the last measured epoch. The cost and trajectory panels can include ongoing runs.",""])
     startup=[r for r in attempts if r["error"] and "No such file or directory: 'git'" in r["error"]]
+    if replays:
+        matched=sum(r["reproduced_at_same_step"] for r in replays)
+        lines.append(f"{len(replays)} early failures lacked an original epoch checkpoint. Independent diagnostic replays reconstructed saved training state under the original configurations, capped at the original failure epoch. {matched} repeated the nonfinite objective at the same update. Primary failure logs and replays have distinct artifact paths. [Replay inventory](evidence/failure_replays.csv)")
+        lines.append("")
     if startup:
         lines.append(f"The first Imagenette profiling job recorded {len(startup)} startup failures because its container lacked the Git executable. Reading the mounted checkout revision directly allowed the rerun to proceed. [Attempt log inventory](evidence/attempts.csv)")
         lines.append("")

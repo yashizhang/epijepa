@@ -78,4 +78,10 @@ OPENBLAS_NUM_THREADS=2 ../.venv/bin/python -m experiments.report
 ../.venv/bin/python -m experiments.audit_results
 ```
 
+Scientific failures write the raw objective diagnostics. The terminal-state instrumentation also snapshots the encoder, optimizer, auxiliary and process RNGs after a failing forward. For early failures predating that instrumentation, a separate diagnostic replay can reconstruct a checkpoint under the same seed and configuration, capped at the originally failed epoch. Each replay records whether the failure step matched.
+
+```bash
+python3 -m experiments.submit --account snow.research.er replay imagenette
+```
+
 The launcher resumes full runs at the last atomic epoch checkpoint. Interrupted partial epochs are repeated with restored randomness. Training and official evaluation each write a separate log per process attempt. The four-update profiling directory cannot satisfy a full-run task.
