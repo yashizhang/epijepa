@@ -93,3 +93,5 @@ python3 -m experiments.submit --account snow.research.er replay imagenette
 The launcher resumes full runs at the last atomic epoch checkpoint. Interrupted partial epochs are repeated with restored randomness. Training and official evaluation each write a separate log per process attempt. The four-update profiling directory cannot satisfy a full-run task.
 
 The completion check reconstructs the required grid, boundary extensions, shortlists, winners and official-test eligibility from the individual validation records. It verifies the timing of the first official attempt against the last selection-training result, reads the saved training and RNG state, and checks source dimensions, spectra, exposure and profile coverage. The per-run data include the last observed online epoch for early Imagenette failures and separate terminal frozen probes when an optimizer failed at full budget.
+
+The report recomputes the numeric tables and figures from the saved artifacts. Its final interpretation is tied to the SHA-256 digest of the terminal measurements in `evidence/aggregate.json` so an independent replication can supply its own interpretation.

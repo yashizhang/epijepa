@@ -1,6 +1,8 @@
 """Regenerate benchmark and pilot tables and plots from durable run outputs."""
 import csv
 import datetime
+import hashlib
+import json
 import statistics
 from collections import Counter, defaultdict
 
@@ -28,6 +30,13 @@ def table(path,rows):
     w.writeheader()
     w.writerows(rows)
     atomic(path,lambda f:f.write(buf.getvalue().encode()))
+
+
+def measurement_digest(rows):
+    fields=("key","status","epoch","S0","backbone_validation_accuracy","backbone_test_accuracy","backbone_knn20",
+            "raw_head_trace","raw_head_effective_rank","final_normalized_score","training_hours")
+    values=[[r.get(k) for k in fields] for r in sorted(rows,key=lambda r:r["key"])]
+    return hashlib.sha256(json.dumps(values,separators=(",",":")).encode()).hexdigest()
 
 
 def load_rows(plan):
@@ -443,7 +452,9 @@ def report():
             difference_pp=100*measured-ref["backbone_val"] if measured is not None else None,
             external_embedding_rank=ref["embedding_rank"],reproduction_embedding_rank=r.get("embedding_effective_rank")))
     table(EVIDENCE/"reproduction.csv",replications)
-    save_json(EVIDENCE/"aggregate.json",dict(rows=rows,groups=groups,contingent=plan.reservations,selections=plan.selections))
+    digest=measurement_digest(rows)
+    save_json(EVIDENCE/"aggregate.json",dict(rows=rows,groups=groups,contingent=plan.reservations,selections=plan.selections,
+                                             measurement_sha256=digest))
     trajectory=[]
     objectives=[]
     for r in rows:
@@ -499,15 +510,29 @@ def report():
     figures=plots(rows,traces,plan,pilots)
     stamp=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     counts=Counter(r["status"] for r in rows)
-    lines=["# EpiJEPA study results","",f"Snapshot at {stamp}. The resolved benchmark training manifest contains "+", ".join(f"{v} {k}" for k,v in sorted(counts.items()))+
-           f". An additional {len(plan.reservations)} groups depend on earlier measurements. The run table includes every resolved configuration, seed, epoch count, failure reason and artifact path. [Per-run observations](evidence/runs.csv) · [Manifest](../artifacts/manifest.json)","",
-           "## External reference results","",
+    complete=not plan.reservations and all(r["status"] in SCIENTIFIC for r in plan.jobs.values())
+    if complete:
+        n_probed=sum(r.get("backbone_validation_accuracy") is not None for r in rows)
+        n_test=sum(r.get("backbone_test_accuracy") is not None for r in rows)
+        overview=(f"All {len(rows)} scheduled training trials reached a terminal outcome. {n_probed} reached the full epoch budget and have frozen probes. "
+                  f"{len(rows)-n_probed} ended early. Terminal classifications are "+", ".join(f"{v} {k}" for k,v in sorted(counts.items()))+
+                  f". The validation lock authorized {n_test} official CIFAR evaluations. The study has no unrun scheduled trials.")
+    else:
+        overview=(f"Snapshot at {stamp}. The resolved training manifest contains "+", ".join(f"{v} {k}" for k,v in sorted(counts.items()))+
+                  f". An additional {len(plan.reservations)} groups depend on earlier measurements.")
+    lines=["# EpiJEPA study results","",overview+" [Per-run observations](evidence/runs.csv) · [Manifest](../artifacts/manifest.json)",""]
+    discussion=read_json(EVIDENCE/"interpretation.json",{})
+    if discussion.get("measurement_sha256")!=digest or not complete:
+        discussion={}
+    if discussion:
+        lines.extend([discussion["overview"],""])
+    lines.extend(["## External reference results","",
            "| Measurement | Alignment | EpiJEPA | SIGReg |","|---|---:|---:|---:|",
            "| CIFAR validation backbone, three seeds | 68.19 ± 0.43 | 77.55 ± 0.61 | 78.41 ± 0.22 |",
            "| CIFAR official test backbone, three seeds | 68.50 ± 0.35 | 76.64 ± 0.36 | 77.53 ± 0.34 |",
            "| Imagenette frozen validation backbone | 23.31 at 231 epochs | 87.16 at λ=0.1 and 87.67 at λ=0.2 | 90.22 at λ=0.02 |","",
            "These are published percentages. The reference CIFAR embedding covariance ranks are 58.4 for post-BN EpiJEPA and 24.7 for raw SIGReg. The original score-only EpiJEPA validation backbone reached 44.21 ± 0.63% on CIFAR and 37.35% on Imagenette. The saved CIFAR ablation summary does not independently identify its output-normalization flag. [Pinned reference results](https://github.com/the-puzzler/epijepa/blob/0d43616d8c362c97cbf431e6a1cc69a87545d17b/README.md)","",
-           "## Reproduction of fixed controls",""]
+           "## Reproduction of fixed controls",""])
     for m,w,n,external in [("align",0.,"bn",68.19),("epi",.3,"bn",77.55),("sigreg",10.,"raw",78.41)]:
         rs=[r for r in rows if r["dataset"]=="cifar" and r["method"]==m and r["norm"]==n and r["weight"]==w and not r["only"] and r["status"] in FINAL]
         text=f"{NAMES[m]} has {len(rs)}/3 full-schedule CIFAR probe results"
@@ -534,6 +559,8 @@ def report():
         rs=[r for r in rows if r["method"]==m]
         measured=[r for r in rs if r["status"] in FINAL and not r["only"]]
         lines.extend(["### "+NAMES[m],""])
+        if discussion:
+            lines.extend([discussion[m],""])
         probed=[r for r in rs if not r["only"] and r.get("backbone_validation_accuracy") is not None]
         if not probed:
             lines.append(f"No full-schedule frozen probe for {NAMES[m]} is available. The matched experiments have yet to establish variance retention, dimensional diversity, semantic accuracy or relative training cost.")
@@ -588,6 +615,8 @@ def report():
     stages=Counter(str(r["stage"]) for r in rows)
     lines.append("Resolved training trial counts by stage are "+", ".join(f"{k} ({v})" for k,v in sorted(stages.items()))+". The initial CIFAR candidate screen uses one seed per coefficient. The two best eligible configurations receive two further seeds. [Configuration groups](evidence/groups.csv) · [Validation selections and contingent slots](evidence/aggregate.json)")
     ablation_measurements(lines,rows)
+    if discussion:
+        lines.extend(["",discussion["ablations"],""])
     failed=[r for r in rows if r["status"] in {"blocked","diverged","invalid_calibration","collapsed"}]
     if failed:
         lines.extend(["","| Run | Status | Last complete epoch | Frozen validation % | Raw covariance rank | Reason |","|---|---|---:|---:|---:|---|"])
