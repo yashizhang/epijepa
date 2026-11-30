@@ -119,6 +119,24 @@ class Run:
         return PROTOCOL[self.dataset]
 
 
+def revision():
+    try:
+        return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    except FileNotFoundError:
+        # The PyTorch runtime image mounts our checkout but does not ship Git.
+        dotgit = ROOT / ".git"
+        head = (dotgit / "HEAD").read_text().strip()
+        if head.startswith("ref: "):
+            ref = head[5:]
+            if (dotgit / ref).exists():
+                return (dotgit / ref).read_text().strip()
+            for line in (dotgit / "packed-refs").read_text().splitlines():
+                if line.endswith(" " + ref):
+                    return line.split()[0]
+            raise ValueError(f"Missing Git ref {ref}")
+        return head
+
+
 def provenance():
     names = ("torch", "torchvision", "timm", "numpy", "scipy", "scikit-learn", "pillow", "lejepa", "matplotlib")
     sources = [ROOT / x for x in ("configs/protocol.json", "cifar/train.py", "imagenette/train.py",
@@ -130,7 +148,7 @@ def provenance():
     for path in sources:
         digest.update(str(path.relative_to(ROOT)).encode() + b"\0" + path.read_bytes())
     gpu = torch.cuda.get_device_properties(0) if torch.cuda.is_available() else None
-    return dict(code_revision=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+    return dict(code_revision=revision(),
                 code_sha256=digest.hexdigest(), python=platform.python_version(), packages={p:metadata.version(p) for p in names},
                 cuda=torch.version.cuda, cudnn=torch.backends.cudnn.version(), host=platform.node(),
                 gpu=gpu.name if gpu else None, gpu_bytes=gpu.total_memory if gpu else 0,

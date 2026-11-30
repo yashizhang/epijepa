@@ -76,8 +76,6 @@ def execute(spec, dev, *, stop_epoch=None):
     f = spec.folder
     f.mkdir(parents=True,exist_ok=True)
     status = read_json(f/"status.json",{})
-    if status.get("status") in ("completed","collapsed","diverged","invalid_calibration"):
-        return status
     cuda = dev.startswith("cuda")
     resolved = dict(run=dataclasses.asdict(spec),dataset_recipe=spec.recipe,auxiliary=PROTOCOL["auxiliary"],
                     reference_scores=PROTOCOL["reference_scores"],collapse=PROTOCOL["collapse"],
@@ -91,6 +89,8 @@ def execute(spec, dev, *, stop_epoch=None):
             raise ValueError(f"existing run differs in {changed}: {f}")
     else:
         save_json(f/"config.json",resolved)
+    if status.get("status") in ("completed","collapsed","diverged","invalid_calibration"):
+        return status
     progress(spec,"running",phase="initializing")
     adapter = build(spec,dev)
     save_json(f/"split.json",adapter.split)
@@ -113,12 +113,11 @@ def execute(spec, dev, *, stop_epoch=None):
         initial = measure_features(adapter,timer)
         save_json(f/"initial.json",initial)
         adapter.net.train()
-        with timer.measure("calibration"):
-            try:
+        try:
+            with timer.measure("calibration"):
                 cal = calibration(adapter)
-            except InvalidCalibration as exc:
-                return progress(spec,"invalid_calibration",reason=str(exc),seconds=timer.values,
-                                elapsed_before_failure=time.time()-status.get("updated",time.time()))
+        except InvalidCalibration as exc:
+            return progress(spec,"invalid_calibration",reason=str(exc),seconds=timer.values,peak_bytes=timer.peaks)
         # The unit scale on uncalibrated Imagenette controls is recorded in calibration.json.
     epochs = 1 if spec.pilot else spec.recipe["epochs"]
     updates = PROTOCOL["pilot_updates"] if spec.pilot else adapter.updates
