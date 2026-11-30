@@ -1,0 +1,581 @@
+{
+ "goal_sha256": "0dced2081731c7dbd1fe5976fca189823127988a714596a3fd1148c1e550506a",
+ "identical_upstream_files": true,
+ "errors": [],
+ "counts": {
+  "training/pending": 38,
+  "training/running": 28
+ },
+ "unfinished": [
+  {
+   "key": "cifar-bn-align-w0-s0",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "cifar-bn-align-w0-s1",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "cifar-bn-align-w0-s2",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "cifar-bn-epi-w0.3-s0",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "cifar-bn-epi-w0.3-s1",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "cifar-bn-epi-w0.3-s2",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-sigreg-w10-s0",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-sigreg-w10-s1",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-sigreg-w10-s2",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-align-w0-s0",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-align-w0-s1",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-align-w0-s2",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "cifar-bn-local-w0.01-s0",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "cifar-bn-local-w0.03-s0",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "cifar-bn-local-w0.1-s0",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "cifar-bn-local-w0.3-s0",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "cifar-bn-local-w1-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-bn-slice-w0.01-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-bn-slice-w0.03-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-bn-slice-w0.1-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-bn-slice-w0.3-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-bn-slice-w1-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-bn-cond-w0.01-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-bn-cond-w0.03-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-bn-cond-w0.1-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-bn-cond-w0.3-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-bn-cond-w1-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-local-w0.01-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-local-w0.03-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-local-w0.1-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-local-w0.3-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-local-w1-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-slice-w0.01-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-slice-w0.03-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-slice-w0.1-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-slice-w0.3-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-slice-w1-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-cond-w0.01-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-cond-w0.03-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-cond-w0.1-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-cond-w0.3-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-cond-w1-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-epi-w0.01-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-epi-w0.03-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-epi-w0.1-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-epi-w0.3-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "cifar-raw-epi-w1-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "imagenette-raw-align-w0-s0",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "imagenette-raw-sigreg-w0.02-s0",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "imagenette-raw-epi-w0.1-s0",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "imagenette-raw-epi-w0.2-s0",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "imagenette-raw-local-w0.01-s0",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "imagenette-raw-local-w0.02-s0",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "imagenette-raw-local-w0.05-s0",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "imagenette-raw-local-w0.1-s0",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "imagenette-raw-local-w0.2-s0",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "imagenette-raw-slice-w0.01-s0",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "imagenette-raw-slice-w0.02-s0",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "imagenette-raw-slice-w0.05-s0",
+   "status": "running",
+   "reason": null
+  },
+  {
+   "key": "imagenette-raw-slice-w0.1-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "imagenette-raw-slice-w0.2-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "imagenette-raw-cond-w0.01-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "imagenette-raw-cond-w0.02-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "imagenette-raw-cond-w0.05-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "imagenette-raw-cond-w0.1-s0",
+   "status": "pending",
+   "reason": null
+  },
+  {
+   "key": "imagenette-raw-cond-w0.2-s0",
+   "status": "pending",
+   "reason": null
+  }
+ ],
+ "contingent": [
+  {
+   "dataset": "cifar",
+   "method": "local",
+   "norm": "bn",
+   "stage": "2-confirm",
+   "seeds": [
+    1,
+    2
+   ],
+   "maximum_runs": 4,
+   "status": "pending",
+   "depends_on": "seed-0 screens and any boundary extension"
+  },
+  {
+   "dataset": "cifar",
+   "method": "local",
+   "norm": "bn",
+   "stage": 3,
+   "seeds": [
+    0,
+    1,
+    2
+   ],
+   "maximum_runs": 3,
+   "status": "pending",
+   "depends_on": "validation selection or documented failure of all configurations"
+  },
+  {
+   "dataset": "cifar",
+   "method": "slice",
+   "norm": "bn",
+   "stage": "2-confirm",
+   "seeds": [
+    1,
+    2
+   ],
+   "maximum_runs": 4,
+   "status": "pending",
+   "depends_on": "seed-0 screens and any boundary extension"
+  },
+  {
+   "dataset": "cifar",
+   "method": "slice",
+   "norm": "bn",
+   "stage": 3,
+   "seeds": [
+    0,
+    1,
+    2
+   ],
+   "maximum_runs": 3,
+   "status": "pending",
+   "depends_on": "validation selection or documented failure of all configurations"
+  },
+  {
+   "dataset": "cifar",
+   "method": "cond",
+   "norm": "bn",
+   "stage": "2-confirm",
+   "seeds": [
+    1,
+    2
+   ],
+   "maximum_runs": 4,
+   "status": "pending",
+   "depends_on": "seed-0 screens and any boundary extension"
+  },
+  {
+   "dataset": "cifar",
+   "method": "cond",
+   "norm": "bn",
+   "stage": 3,
+   "seeds": [
+    0,
+    1,
+    2
+   ],
+   "maximum_runs": 3,
+   "status": "pending",
+   "depends_on": "validation selection or documented failure of all configurations"
+  },
+  {
+   "dataset": "cifar",
+   "method": "local",
+   "norm": "raw",
+   "stage": "2-confirm",
+   "seeds": [
+    1,
+    2
+   ],
+   "maximum_runs": 4,
+   "status": "pending",
+   "depends_on": "seed-0 screens and any boundary extension"
+  },
+  {
+   "dataset": "cifar",
+   "method": "local",
+   "norm": "raw",
+   "stage": 3,
+   "seeds": [
+    0,
+    1,
+    2
+   ],
+   "maximum_runs": 3,
+   "status": "pending",
+   "depends_on": "validation selection or documented failure of all configurations"
+  },
+  {
+   "dataset": "cifar",
+   "method": "slice",
+   "norm": "raw",
+   "stage": "2-confirm",
+   "seeds": [
+    1,
+    2
+   ],
+   "maximum_runs": 4,
+   "status": "pending",
+   "depends_on": "seed-0 screens and any boundary extension"
+  },
+  {
+   "dataset": "cifar",
+   "method": "slice",
+   "norm": "raw",
+   "stage": 3,
+   "seeds": [
+    0,
+    1,
+    2
+   ],
+   "maximum_runs": 3,
+   "status": "pending",
+   "depends_on": "validation selection or documented failure of all configurations"
+  },
+  {
+   "dataset": "cifar",
+   "method": "cond",
+   "norm": "raw",
+   "stage": "2-confirm",
+   "seeds": [
+    1,
+    2
+   ],
+   "maximum_runs": 4,
+   "status": "pending",
+   "depends_on": "seed-0 screens and any boundary extension"
+  },
+  {
+   "dataset": "cifar",
+   "method": "cond",
+   "norm": "raw",
+   "stage": 3,
+   "seeds": [
+    0,
+    1,
+    2
+   ],
+   "maximum_runs": 3,
+   "status": "pending",
+   "depends_on": "validation selection or documented failure of all configurations"
+  },
+  {
+   "dataset": "cifar",
+   "method": "epi",
+   "norm": "raw",
+   "stage": "2-confirm",
+   "seeds": [
+    1,
+    2
+   ],
+   "maximum_runs": 4,
+   "status": "pending",
+   "depends_on": "seed-0 screens and any boundary extension"
+  },
+  {
+   "dataset": "cifar",
+   "method": "selected",
+   "norm": "both",
+   "stage": "official",
+   "seeds": [
+    0,
+    1,
+    2
+   ],
+   "maximum_runs": 33,
+   "status": "pending",
+   "depends_on": "global CIFAR validation-selection lock"
+  },
+  {
+   "dataset": "imagenette",
+   "method": "local",
+   "norm": "raw",
+   "stage": "4-only",
+   "seeds": [
+    0
+   ],
+   "maximum_runs": 1,
+   "status": "pending",
+   "depends_on": "five frozen validation results or scientific failures"
+  },
+  {
+   "dataset": "imagenette",
+   "method": "slice",
+   "norm": "raw",
+   "stage": "4-only",
+   "seeds": [
+    0
+   ],
+   "maximum_runs": 1,
+   "status": "pending",
+   "depends_on": "five frozen validation results or scientific failures"
+  },
+  {
+   "dataset": "imagenette",
+   "method": "cond",
+   "norm": "raw",
+   "stage": "4-only",
+   "seeds": [
+    0
+   ],
+   "maximum_runs": 1,
+   "status": "pending",
+   "depends_on": "five frozen validation results or scientific failures"
+  },
+  {
+   "dataset": "imagenette",
+   "method": "competitive and reference",
+   "norm": "raw",
+   "stage": "4-confirm",
+   "seeds": [
+    1,
+    2
+   ],
+   "maximum_runs": 10,
+   "status": "pending",
+   "depends_on": "seed-0 reference validation results"
+  }
+ ]
+}

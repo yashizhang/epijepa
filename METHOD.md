@@ -24,6 +24,12 @@ CIFAR minimizes alignment divided by A0 plus the weighted regularization term. I
 
 A denominator must be finite and exceed 1e−8. For SliceEpi or CondEpi only, an invalid denominator triggers retries at 0.003 and then 0.03 using the same detached calibration embeddings, initial RNG states and image assignments. Four new encoder passes are unnecessary. Every attempted score, sample SD, denominator and normalized score is retained, including invalid values. Auxiliary scales have diagnostic saturation bands of 1% above the mixture floor and 0.01 log units from the flow/conditional bounds. A nonfinite objective or monitored parameter gradient is logged as divergence.
 
+## Optimizer-state measurements
+
+Before any full-schedule candidate probe became available, an Imagenette LocalEpi checkpoint showed a finite loss alongside infinite AdamW second moments. For reproducibility, final checkpoint inspection records nonfinite first and second moments, the Adam step counters and the attempted update count. A completed schedule with nonfinite optimizer state is recorded as a numerical failure, with its frozen probes and exposure retained. Intermediate observations are saved when the magnitude of the epoch-mean normalized score reaches 10⁸. These observations do not change the loss or optimizer. [Checkpoint measurements](../artifacts/optimizer-monitor.log)
+
+A logging revision uses FP64 accumulation for the detached parameter-gradient norm because finite gradients above the FP32 squaring range can produce an infinite diagnostic. The differentiation and training arithmetic are the same in both revisions. In-flight processes retain their original instrumentation. Each run records its code hash and an epoch-boundary continuation across these specific revisions records both hashes. The membership of the global validation lock is rechecked immediately before loading any official test examples.
+
 ## Selection and measurement
 
 The initial CIFAR screen has 30 candidate configurations and five standalone EpiJEPA configurations at seed 0. A boundary winner can add one seed-0 trial per group at 0.003 or 3. The best two eligible weights in each of seven groups proceed to seeds 1 and 2, for up to 28 additional trials. Eligibility requires a finite, full-schedule result above the predeclared raw-head variance threshold. Selection uses mean validation backbone accuracy across all three seeds. Ties favor the smaller coefficient. If no weight is eligible, the three-seed comparison is reported as failed. The default auxiliary configuration still receives its score-only ablation. Twelve full-schedule CIFAR controls include a shared raw SIGReg and a separate raw alignment control. The 18 candidate score-only runs have the same update budget. All official-test probes depend on a single persisted global selection lock.
@@ -69,6 +75,7 @@ python3 -m experiments.submit --account snow.research.er worker imagenette --cou
 
 # Regenerate measured tables, result figures and report from saved artifacts
 OPENBLAS_NUM_THREADS=2 ../.venv/bin/python -m experiments.report
+../.venv/bin/python -m experiments.audit_results
 ```
 
 The launcher resumes full runs at the last atomic epoch checkpoint. Interrupted partial epochs are repeated with restored randomness. Training and official evaluation each write a separate log per process attempt. The four-update profiling directory cannot satisfy a full-run task.

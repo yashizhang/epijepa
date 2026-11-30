@@ -1,6 +1,6 @@
 # EpiJEPA study results
 
-Snapshot at 2026-11-30 16:52 UTC. The resolved benchmark training manifest contains 62 pending, 4 running. An additional 18 groups depend on earlier measurements. The run table includes every resolved configuration, seed, epoch count, failure reason and artifact path. [Per-run observations](evidence/runs.csv) · [Manifest](../artifacts/manifest.json)
+Snapshot at 2026-11-30 17:09 UTC. The resolved benchmark training manifest contains 38 pending, 28 running. An additional 18 groups depend on earlier measurements. The run table includes every resolved configuration, seed, epoch count, failure reason and artifact path. [Per-run observations](evidence/runs.csv) · [Manifest](../artifacts/manifest.json)
 
 ## External reference results
 
@@ -47,6 +47,7 @@ No new official-test measurement is available.
 ### LocalEpi
 
 No full-schedule frozen probe for LocalEpi is available. The matched experiments have yet to establish variance retention, dimensional diversity, semantic accuracy or relative training cost.
+Saved AdamW states contain nonfinite coordinates in 5 LocalEpi runs. The per-run table gives the observed epoch, number of affected moments and skipped optimizer steps. Full-schedule probe observations are retained when available.
 
 ### SliceEpi
 
@@ -66,7 +67,7 @@ FP64 directional derivatives cover each candidate and both halves of the held-ou
 
 On a real Imagenette CUDA continuation, the next image tensor, batch IDs, learning rates and scaler matched. The maximum next-loss difference was 0. The largest parameter or buffer difference after the update was 2.72e-06. [GPU replay evidence](evidence/imagenette-resume.json)
 
-6 four-update real-data profiles have measurements at the prescribed input shapes. Their timings include startup and the first-step gradient diagnostic. [Pilot measurements](evidence/pilot_profiles.csv) · [Measured benchmark phase costs](evidence/cost.csv)
+17 four-update real-data profiles have measurements at the prescribed input shapes. Their timings include startup and the first-step gradient diagnostic. [Pilot measurements](evidence/pilot_profiles.csv) · [Measured benchmark phase costs](evidence/cost.csv)
 
 In the fixed synthetic check all three methods assigned a positive score to a constant input. This establishes a failure mode of the score and leaves trained-representation behavior to the benchmark measurements. [Scores and perturbation responses](evidence/synthetic.json)
 

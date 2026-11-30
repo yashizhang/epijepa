@@ -49,6 +49,13 @@ def load_rows(plan):
                  calibration_attempts=len(cal.get("score_attempts",[])),experiment_revision=conf.get("code_revision"),
                  gpu=conf.get("gpu"),artifact_directory=str(path))
         final=result.get("final_fixed",{})
+        observations=read_json(path/"optimizer-observations.json",[])
+        health=read_json(path/"optimizer-final.json") or (observations[-1] if observations else None)
+        if health:
+            row.update(optimizer_finite=health["optimizer_finite"],optimizer_checked_epoch=health["epoch"],
+                       observed_skipped_updates=health["skipped_updates"],observed_adam_steps=min(health["adam_steps"],default=0),
+                       nonfinite_first_moments=health["nonfinite_optimizer_coordinates"]["exp_avg"],
+                       nonfinite_second_moments=health["nonfinite_optimizer_coordinates"]["exp_avg_sq"])
         for k,loc in final.items():
             for metric in ("trace","trace_ratio","effective_rank","participation_ratio","mean_norm","sample_norm","pairwise_distance"):
                 row[k+"_"+metric]=loc[metric]
@@ -198,7 +205,7 @@ def plots(rows,traces,plan,pilots):
                 ax.set_xlabel("Eigenvalue index" if kind=="covariance_spectra" else "Epoch")
                 if col==0: ax.set_ylabel(labels[line])
                 if line==0: ax.set_title(f"{ds} · {comp}")
-                if kind=="covariance_spectra" or (kind=="variance_rank" and line==0):
+                if kind=="covariance_spectra" or (kind=="variance_rank" and line==0) or kind=="scale_behavior":
                     ax.set_yscale("symlog",linthresh=1e-10)
                 if line==0 and ax.get_legend_handles_labels()[0]:
                     ax.legend(fontsize=7)
@@ -348,10 +355,14 @@ def report():
                 ref=[r for r in rows if relevant(r,ds,comp) and r["method"]==base and r["weight"]==refw and not r["only"] and r["status"] in FINAL]
                 if ref:
                     diff=100*(statistics.mean(r["backbone_validation_accuracy"] for r in selected)-statistics.mean(r["backbone_validation_accuracy"] for r in ref))
-                    comps.append(f"{diff:+.2f} points versus {NAMES[base]}")
+                    rel_cost=statistics.mean(r["training_hours"] for r in selected)/statistics.mean(r["training_hours"] for r in ref)
+                    comps.append(f"{diff:+.2f} points at {rel_cost:.2f}× the training cost of {NAMES[base]}")
             if comps: text+=" The backbone validation differences are "+", ".join(comps)+"."
             lines.append(text)
         failed=[r for r in rs if r["status"] in {"diverged","collapsed","invalid_calibration"}]
+        unhealthy=[r for r in rs if r.get("optimizer_finite") is False]
+        if unhealthy:
+            lines.append(f"Saved AdamW states contain nonfinite coordinates in {len(unhealthy)} {NAMES[m]} runs. The per-run table gives the observed epoch, number of affected moments and skipped optimizer steps. Full-schedule probe observations are retained when available.")
         if failed: lines.append(f"{len(failed)} configurations have recorded scientific failure flags. Their terminal reasons and observed metrics remain in the run table.")
         only=[r for r in rs if r["only"] and r["status"] in FINAL]
         if only: lines.append(f"{len(only)} full-schedule score-only trials have frozen probe measurements. [Per-configuration means and sample SDs](evidence/groups.csv)")
