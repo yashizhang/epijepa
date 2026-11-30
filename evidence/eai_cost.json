@@ -1,12 +1,12 @@
 {
- "as_of": "2026-11-30T19:23:55.493594+00:00",
+ "as_of": "2026-11-30T21:09:11.679346+00:00",
  "verified_jobs": 59,
  "account": "snow.research.er",
  "started_to_end_gpu_hours": {
   "profile": 0.09722222222222222,
   "replay": 0.02,
   "verify": 0.01638888888888889,
-  "worker": 70.90358264
+  "worker": 87.02777777777776
  },
- "total_gpu_hours": 71.0371937511111
+ "total_gpu_hours": 87.16138888888887
 }

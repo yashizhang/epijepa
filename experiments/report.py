@@ -242,11 +242,19 @@ def plots(rows,traces,plan,pilots):
                         if vals:
                             ax.errorbar(index,statistics.mean(vals),yerr=statistics.stdev(vals) if len(vals)>1 else None,
                                         color=COLORS[m],marker="o",capsize=4,markersize=6)
+                        elif m in CANDIDATES:
+                            norm="bn" if comp=="reference" else "raw"
+                            decision=plan.selections.get(f"{ds}/{norm}/{m}")
+                            if decision and decision["weight"] is None:
+                                ax.text(index,.04,"No eligible\nrun",transform=ax.get_xaxis_transform(),
+                                        ha="center",va="bottom",fontsize=8,color="#555555")
                 ax.set_xticks(range(len(labels)),labels,rotation=38,ha="right")
-                ax.set_xlim(-.5,len(labels)-.5)
+                ax.set_xlim(-.6,len(labels)-.4)
                 ax.set_ylim(0,100)
-                split="official test" if official else "validation"
-                ax.set_title(f"{ds} · {comp} · {split}")
+                split="Official test" if official else "Validation"
+                dataset="CIFAR-10" if ds=="cifar" else "Imagenette"
+                label="reference recipes" if comp=="reference" else "raw outputs"
+                ax.set_title(f"{dataset} · {label}\n{split}")
                 ax.grid(axis="y",alpha=.25)
             axes[0].set_ylabel("Frozen backbone accuracy (%), mean ± sample SD")
             save(fig,"selected_accuracy")
@@ -270,6 +278,8 @@ def plots(rows,traces,plan,pilots):
                 locs=[f["raw_head"] for _,f in points]
                 ep=[h["epoch"] for h in hist]
                 name=f"{NAMES[m]} ({row['weight']:g})"
+                if row["status"] in ("diverged","collapsed"):
+                    name+=f" · {row['status']}"
                 if kind=="variance_rank":
                     pairs=[(epochs,[v["trace_ratio"] for v in locs]),(epochs,[v["effective_rank"] for v in locs])]
                 elif kind=="scale_behavior":
@@ -450,12 +460,16 @@ def report():
         plan=refresh()
     rows,traces,costs=load_rows(plan)
     groups=grouped(rows)
+    cohort_keys=("dataset","norm","method","weight","only","optimizer_finite")
+    cohorts=defaultdict(list)
+    for row in rows:
+        if row.get("raw_head_trace") is not None:
+            cohorts[tuple(row.get(k) for k in cohort_keys)].append(row)
     sensitivity=[]
-    for group in groups:
-        members=[r for r in rows if r["status"] in FINAL and all(r[k]==group[k] for k in ("dataset","norm","method","weight","only"))]
+    for key,members in cohorts.items():
         for loc in ("backbone","raw_head","loss_input"):
             counts={f"below_{t}":sum(r[f"{loc}_collapsed_at_{t}"] for r in members) for t in PROTOCOL["collapse"]["sensitivity"]}
-            sensitivity.append({**{k:group[k] for k in ("dataset","norm","method","weight","only")},"location":loc,"n":len(members),**counts})
+            sensitivity.append({**dict(zip(cohort_keys,key)),"location":loc,"n":len(members),**counts})
     table(EVIDENCE/"collapse_sensitivity.csv",sensitivity)
     table(EVIDENCE/"runs.csv",rows)
     table(EVIDENCE/"groups.csv",groups)
@@ -533,13 +547,17 @@ def report():
     if complete:
         n_probed=sum(r.get("backbone_validation_accuracy") is not None for r in rows)
         n_test=sum(r.get("backbone_test_accuracy") is not None for r in rows)
-        overview=(f"All {len(rows)} scheduled training trials reached a terminal outcome. {n_probed} reached the full epoch budget and have frozen probes. "
-                  f"{len(rows)-n_probed} ended early. Terminal classifications are "+", ".join(f"{v} {k}" for k,v in sorted(counts.items()))+
-                  f". The validation lock authorized {n_test} official CIFAR evaluations. The study has no unrun scheduled trials.")
+        n_failed_full=sum(r.get("backbone_validation_accuracy") is not None and r.get("optimizer_finite") is False for r in rows)
+        overview=(f"All {len(rows)} scheduled training trials reached a terminal outcome. {n_probed} reached the full epoch budget and produced frozen probes, "
+                  f"including {n_failed_full} with nonfinite optimizer state. The other {len(rows)-n_probed} ended early. "
+                  "Terminal classifications are "+", ".join(f"{v} {k}" for k,v in sorted(counts.items()))+
+                  f". The validation lock authorized {n_test} official CIFAR evaluations.")
     else:
         overview=(f"Snapshot at {stamp}. The resolved training manifest contains "+", ".join(f"{v} {k}" for k,v in sorted(counts.items()))+
                   f". An additional {len(plan.reservations)} groups depend on earlier measurements.")
     lines=["# EpiJEPA study results","",overview+" [Per-run observations](evidence/runs.csv) · [Manifest](../artifacts/manifest.json)",""]
+    if complete and (EVIDENCE/"completion.json").is_file():
+        lines.extend(["[Independent trial, selection and checkpoint audit](evidence/completion.json) · [Update budgets and source integrity](evidence/study-audit.json) · [Experiment revision for each run](evidence/code_provenance.csv)",""])
     discussion=read_json(EVIDENCE/"interpretation.json",{})
     if discussion.get("measurement_sha256")!=digest or not complete:
         discussion={}
@@ -628,7 +646,8 @@ def report():
         unhealthy=[r for r in rs if r.get("optimizer_finite") is False]
         if unhealthy:
             lines.append(f"Saved AdamW states contain nonfinite coordinates in {len(unhealthy)} {NAMES[m]} runs. The per-run table gives the observed epoch, number of affected moments and skipped optimizer steps. Full-schedule probe observations are retained when available.")
-        if failed: lines.append(f"{len(failed)} configurations have recorded scientific failure flags. Their terminal reasons and observed metrics remain in the run table.")
+        if failed:
+            lines.append(f"The failure table records the last epoch, available measurements and cause for each affected run (n = {len(failed)}).")
         lines.append("")
     lines.extend(["## Search accounting, ablations and incomplete work",""])
     stages=Counter(str(r["stage"]) for r in rows)
@@ -643,18 +662,19 @@ def report():
     lines.extend(["","## Implementation checks and cost","","FP64 directional derivatives cover each candidate and both halves of the held-out rollout. On CIFAR, a deterministic small-batch check reproduced calibration, one AdamW update and BatchNorm state for all three reference controls. A CPU continuation check reproduced the model, optimizer, calibration and RNG states exactly. [Candidate checks](evidence/candidate-validation.txt) · [Reference and resume checks](evidence/protocol-validation.txt)",""])
     allocation=read_json(EVIDENCE/"eai_cost.json")
     if allocation:
-        lines.append(f"As of {allocation['as_of']}, {allocation['verified_jobs']} verified single-H100 jobs on {allocation['account']} account for {allocation['total_gpu_hours']:.2f} GPU-hours from job start to finish or snapshot. This includes profiling, replay and verification. The cost table breaks down timed phases within benchmark runs. [EAI job accounting](evidence/eai_jobs.csv)")
+        lines.append(f"The scheduler records {allocation['total_gpu_hours']:.2f} allocated GPU-hours across {allocation['verified_jobs']} single-H100 jobs on {allocation['account']} as of {allocation['as_of']}. This includes profiling, replay and verification. The cost table breaks down timed phases within benchmark runs. [EAI job accounting](evidence/eai_jobs.csv)")
         lines.append("")
     replay=read_json(EVIDENCE/"imagenette-resume.json")
     if replay:
         lines.append(f"On a real Imagenette CUDA continuation, the next image tensor, batch IDs, learning rates and scaler matched. The maximum next-loss difference was {replay['max_loss_difference']:.3g}. The largest parameter or buffer difference after the update was {replay['max_parameter_or_buffer_difference']:.3g}. [GPU replay evidence](evidence/imagenette-resume.json)")
     lines.extend(["",f"{len(pilots)} four-update real-data profiles have measurements at the prescribed input shapes. Their timings include startup and the first-step gradient diagnostic. [Pilot measurements](evidence/pilot_profiles.csv) · [Measured benchmark phase costs](evidence/cost.csv)","",
                   "In the fixed synthetic check all three methods assigned a positive score to a constant input. This establishes a failure mode of the score and leaves trained-representation behavior to the benchmark measurements. [Scores and perturbation responses](evidence/synthetic.json)","",
-                  "The sweep, trajectory and spectrum plots use seed 0. The selected-accuracy plot pools the available seeds and shows sample SD for multiple observations. Blank positions have no eligible or completed selected measurement. Where selection is pending, trajectory panels show β=0.1 or λ=0.05 for candidates. Spectrum legends give the last measured epoch. The cost and trajectory panels can include ongoing runs.",""])
+                  "The sweep, trajectory and spectrum plots use seed 0. The selected-accuracy plot shows sample SD for multiple observations and labels methods with no eligible run. Where a candidate has no selected weight, trajectory panels show β=0.1 or λ=0.05. Spectrum legends give the last measured epoch.",""])
     startup=[r for r in attempts if r["error"] and "No such file or directory: 'git'" in r["error"]]
     if replays:
         matched=sum(r["reproduced_at_same_step"] for r in replays)
-        lines.append(f"{len(replays)} early failures lacked an original epoch checkpoint. Independent diagnostic replays reconstructed saved training state under the original configurations, capped at the original failure epoch. {matched} repeated the nonfinite objective at the same update. Primary failure logs and replays have distinct artifact paths. [Replay inventory](evidence/failure_replays.csv)")
+        same_epoch=sum(r["replay_epoch"]==r["original_epoch"] for r in replays)
+        lines.append(f"{len(replays)} early failures lacked an original epoch checkpoint. Independent replays started from the original seeds and configurations and saved their own diagnostic checkpoints. {same_epoch} reproduced divergence in the original failure epoch and {matched} at the original update. The replay inventory links the separately stored evidence. [Replay inventory](evidence/failure_replays.csv)")
         lines.append("")
     if startup:
         lines.append(f"The first Imagenette profiling job recorded {len(startup)} startup failures because its container lacked the Git executable. Reading the mounted checkout revision directly allowed the rerun to proceed. [Attempt log inventory](evidence/attempts.csv)")

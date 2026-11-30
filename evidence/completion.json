@@ -1,0 +1,95 @@
+{
+ "expected_training_trials": 114,
+ "observed_training_trials": 114,
+ "official_test_runs": 27,
+ "training_outcomes": {
+  "full_schedule_completed": 82,
+  "full_schedule_collapsed": 3,
+  "full_schedule_diverged": 16,
+  "early_divergence": 13
+ },
+ "measured_four_update_profiles": 17,
+ "last_cifar_selection_training_timestamp": 1796065061.4202273,
+ "first_official_attempt_timestamp": 1796065085.039945,
+ "seconds_from_last_selection_training_to_first_official_attempt": 23.619717597961426,
+ "independently_recomputed_selections": {
+  "cifar/bn/local": {
+   "weight": 1.0,
+   "shortlist": [
+    3.0,
+    1.0
+   ],
+   "eligible_means": {
+    "3.0": 0.3313333333333333,
+    "1.0": 0.33586666666666665
+   }
+  },
+  "cifar/bn/slice": {
+   "weight": 0.003,
+   "shortlist": [
+    0.003,
+    0.01
+   ],
+   "eligible_means": {
+    "0.003": 0.5561333333333334,
+    "0.01": 0.4864
+   }
+  },
+  "cifar/bn/cond": {
+   "weight": 0.3,
+   "shortlist": [
+    0.3,
+    0.1
+   ],
+   "eligible_means": {
+    "0.3": 0.32766666666666666,
+    "0.1": 0.3258666666666667
+   }
+  },
+  "cifar/raw/local": {
+   "weight": null,
+   "shortlist": [
+    1.0,
+    0.01
+   ],
+   "eligible_means": {}
+  },
+  "cifar/raw/slice": {
+   "weight": 0.3,
+   "shortlist": [
+    0.1,
+    0.3
+   ],
+   "eligible_means": {
+    "0.1": 0.36966666666666664,
+    "0.3": 0.38526666666666665
+   }
+  },
+  "cifar/raw/cond": {
+   "weight": null,
+   "shortlist": [],
+   "eligible_means": {}
+  },
+  "cifar/raw/epi": {
+   "weight": 0.3,
+   "shortlist": [
+    0.3,
+    1.0
+   ],
+   "eligible_means": {
+    "0.3": 0.7649333333333334,
+    "1.0": 0.7644
+   }
+  },
+  "imagenette/raw/local": {
+   "weight": null
+  },
+  "imagenette/raw/slice": {
+   "weight": 0.01
+  },
+  "imagenette/raw/cond": {
+   "weight": null
+  }
+ },
+ "errors": []
+}
