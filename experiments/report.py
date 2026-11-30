@@ -360,8 +360,11 @@ def report():
         rs=[r for r in rows if r["method"]==m]
         measured=[r for r in rs if r["status"] in FINAL and not r["only"]]
         lines.extend(["### "+NAMES[m],""])
-        if not measured:
+        probed=[r for r in rs if not r["only"] and r.get("backbone_validation_accuracy") is not None]
+        if not probed:
             lines.append(f"No full-schedule frozen probe for {NAMES[m]} is available. The matched experiments have yet to establish variance retention, dimensional diversity, semantic accuracy or relative training cost.")
+        if probed and len(probed)>len(measured):
+            lines.append(f"{len(probed)-len(measured)} full-budget agreement runs have frozen probes alongside nonfinite optimizer state. Their per-seed accuracies remain in the failure table.")
         if measured:
             vals=[r["backbone_validation_accuracy"]*100 for r in measured]
             lines.append(f"The {len(measured)} full-schedule runs with agreement span {min(vals):.2f}%–{max(vals):.2f}% frozen validation accuracy across the measured recipes and weights.")
@@ -380,7 +383,12 @@ def report():
                     lines.append(f"Across {len(screen)} completed seed-0 weights on {ds} {comp}, the Spearman correlations of the final normalized score are "+", ".join(associations)+". These associations use the same validation sweep as selection.")
             w=choice_weight(plan,ds,comp,m)
             selected=[r for r in measured if relevant(r,ds,comp) and r["weight"]==w]
-            if not selected: continue
+            if not selected:
+                norm="bn" if comp=="reference" else "raw"
+                decision=plan.selections.get(f"{ds}/{norm}/{m}")
+                if decision and decision["weight"] is None:
+                    lines.append(f"For {ds} {comp}, {decision['reason']}. There is no selected full-budget comparison for this setting.")
+                continue
             t=fmt(selected,"raw_head_trace_ratio",4)
             score=fmt(selected,"final_normalized_score",3)
             text=f"For {ds} {comp}, the selected weight {w:g} gives raw-head trace {fmt(selected,'raw_head_trace',4)} ({t}× initialization), covariance rank {fmt(selected,'raw_head_effective_rank')} and participation ratio {fmt(selected,'raw_head_participation_ratio')}. The final normalized score is {score} and mean sample norm is {fmt(selected,'raw_head_sample_norm')}. Frozen backbone accuracy is {fmt(selected,'backbone_validation_accuracy',2,100)}% and 20-NN is {fmt(selected,'backbone_knn20',2,100)}%. Training costs {fmt(selected,'training_hours')} GPU-hours at {fmt(selected,'examples_per_second',1)} images/s."
@@ -414,8 +422,8 @@ def report():
             lines.append(f"| {g['dataset']} {NAMES[g['method']]} | {g['norm']} | {g['seeds']} | {fmt(rs,'backbone_validation_accuracy',2,100)} | {fmt(rs,'raw_head_trace_ratio',4)} | {fmt(rs,'raw_head_effective_rank')} |")
     failed=[r for r in rows if r["status"] in {"blocked","diverged","invalid_calibration","collapsed"}]
     if failed:
-        lines.extend(["","| Run | Status | Last complete epoch | Reason |","|---|---|---:|---|"])
-        for r in failed: lines.append(f"| {r['key']} | {r['status']} | {r['epoch']} | {r['reason'] or 'Raw-head trace below the declared threshold'} |")
+        lines.extend(["","| Run | Status | Last complete epoch | Frozen validation % | Raw covariance rank | Reason |","|---|---|---:|---:|---:|---|"])
+        for r in failed: lines.append(f"| {r['key']} | {r['status']} | {r['epoch']} | {fmt([r],'backbone_validation_accuracy',2,100)} | {fmt([r],'raw_head_effective_rank')} | {r['reason'] or 'Raw-head trace below the declared threshold'} |")
     lines.extend(["","## Implementation checks and cost","","FP64 directional derivatives cover each candidate and both halves of the held-out rollout. On CIFAR, a deterministic small-batch check reproduced calibration, one AdamW update and BatchNorm state for all three reference controls. A CPU continuation check reproduced the model, optimizer, calibration and RNG states exactly. [Candidate checks](evidence/candidate-validation.txt) · [Reference and resume checks](evidence/protocol-validation.txt)",""])
     replay=read_json(EVIDENCE/"imagenette-resume.json")
     if replay:
