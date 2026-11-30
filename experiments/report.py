@@ -59,6 +59,8 @@ def load_rows(plan):
         for k,loc in final.items():
             for metric in ("trace","trace_ratio","effective_rank","participation_ratio","mean_norm","sample_norm","pairwise_distance"):
                 row[k+"_"+metric]=loc[metric]
+            for threshold,flag in loc["sensitivity"].items():
+                row[f"{k}_collapsed_at_{threshold}"]=flag
         for loc,metrics in result.get("metrics",{}).items():
             for k,v in metrics.items():
                 row[loc+"_"+k]=v
@@ -250,6 +252,13 @@ def report():
         plan=refresh()
     rows,traces,costs=load_rows(plan)
     groups=grouped(rows)
+    sensitivity=[]
+    for group in groups:
+        members=[r for r in rows if r["status"] in FINAL and all(r[k]==group[k] for k in ("dataset","norm","method","weight","only"))]
+        for loc in ("backbone","raw_head","loss_input"):
+            counts={f"below_{t}":sum(r[f"{loc}_collapsed_at_{t}"] for r in members) for t in PROTOCOL["collapse"]["sensitivity"]}
+            sensitivity.append({**{k:group[k] for k in ("dataset","norm","method","weight","only")},"location":loc,"n":len(members),**counts})
+    table(EVIDENCE/"collapse_sensitivity.csv",sensitivity)
     table(EVIDENCE/"runs.csv",rows)
     table(EVIDENCE/"groups.csv",groups)
     table(EVIDENCE/"cost.csv",costs)
@@ -423,7 +432,7 @@ def report():
         lines.append(f"The first Imagenette profiling job recorded {len(startup)} startup failures because its container lacked the Git executable. Reading the mounted checkout revision directly allowed the rerun to proceed. [Attempt log inventory](evidence/attempts.csv)")
         lines.append("")
     for fig in figures: lines.append(f"- [{fig.replace('_',' ').capitalize()}](evidence/figures/{fig}.png)")
-    lines.extend(["","[Launch, resume, evaluation and regeneration commands](METHOD.md) · [Raw-feature trajectories](evidence/trajectories.csv) · [Losses, auxiliary learning curves and scale saturation](evidence/objectives.csv) · [Reference audit](REFERENCE_AUDIT.md)",""])
+    lines.extend(["","[Launch, resume, evaluation and regeneration commands](METHOD.md) · [Collapse-threshold sensitivity](evidence/collapse_sensitivity.csv) · [Raw-feature trajectories](evidence/trajectories.csv) · [Losses, auxiliary learning curves and scale saturation](evidence/objectives.csv) · [Reference audit](REFERENCE_AUDIT.md)",""])
     atomic(ROOT/"RESULTS.md",lambda f:f.write("\n".join(lines).encode()))
     print("Generated",len(rows),"training rows,",len(groups),"measured configuration groups and",len(figures),"figures",flush=True)
 
