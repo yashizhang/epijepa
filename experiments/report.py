@@ -24,7 +24,7 @@ def table(path,rows):
     cols=list(dict.fromkeys(k for row in rows for k in row))
     import io
     buf=io.StringIO()
-    w=csv.DictWriter(buf,fieldnames=cols)
+    w=csv.DictWriter(buf,fieldnames=cols,lineterminator="\n")
     w.writeheader()
     w.writerows(rows)
     atomic(path,lambda f:f.write(buf.getvalue().encode()))
