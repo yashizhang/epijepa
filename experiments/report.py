@@ -326,7 +326,7 @@ def report():
            "| CIFAR validation backbone, three seeds | 68.19 ± 0.43 | 77.55 ± 0.61 | 78.41 ± 0.22 |",
            "| CIFAR official test backbone, three seeds | 68.50 ± 0.35 | 76.64 ± 0.36 | 77.53 ± 0.34 |",
            "| Imagenette frozen validation backbone | 23.31 at 231 epochs | 87.16 at λ=0.1 and 87.67 at λ=0.2 | 90.22 at λ=0.02 |","",
-           "These are published percentages. The reference CIFAR embedding covariance ranks are 58.4 for post-BN EpiJEPA and 24.7 for raw SIGReg. The original score-only EpiJEPA validation backbone reached 44.21 ± 0.63% on CIFAR with output BN and 37.35% on Imagenette. [Pinned reference results](https://github.com/the-puzzler/epijepa/blob/0d43616d8c362c97cbf431e6a1cc69a87545d17b/README.md)","",
+           "These are published percentages. The reference CIFAR embedding covariance ranks are 58.4 for post-BN EpiJEPA and 24.7 for raw SIGReg. The original score-only EpiJEPA validation backbone reached 44.21 ± 0.63% on CIFAR and 37.35% on Imagenette. The saved CIFAR ablation summary does not independently identify its output-normalization flag. [Pinned reference results](https://github.com/the-puzzler/epijepa/blob/0d43616d8c362c97cbf431e6a1cc69a87545d17b/README.md)","",
            "## Reproduction of fixed controls",""]
     for m,w,n,external in [("align",0.,"bn",68.19),("epi",.3,"bn",77.55),("sigreg",10.,"raw",78.41)]:
         rs=[r for r in rows if r["dataset"]=="cifar" and r["method"]==m and r["norm"]==n and r["weight"]==w and not r["only"] and r["status"] in FINAL]

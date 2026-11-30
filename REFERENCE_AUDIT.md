@@ -10,6 +10,8 @@ The copied calibration model uses train-mode batch statistics with running updat
 
 The saved validation table contains EpiJEPA weights 0.03, 0.1, 0.3, 1, 3, 10 and SIGReg weights 1, 10, 100. This differs from the shared default command-line grid. The published selected weights are fixed for reproduction. Official test and validation means are distinct. [CIFAR source](https://github.com/the-puzzler/epijepa/blob/0d43616d8c362c97cbf431e6a1cc69a87545d17b/cifar/train.py) · [Published tables and qualifications](https://github.com/the-puzzler/epijepa/blob/0d43616d8c362c97cbf431e6a1cc69a87545d17b/README.md)
 
+The pinned score-only summary gives aggregate CIFAR observations without a per-run normalization flag. The published ablation therefore supplies external context for the two separately measured normalization settings. [Saved score-only measurements](https://github.com/the-puzzler/epijepa/blob/0d43616d8c362c97cbf431e6a1cc69a87545d17b/results/pure_epiplexity.json)
+
 ## Imagenette
 
 The command-line projector dimension is 16 although the class constructor has a default of 128. The model is ViT-S/8 at 128 pixels with a 512-output classification layer and a torchvision MLP with two 2048-wide, BatchNorm-equipped hidden layers. The final layer is linear. Each batch has 256 images and four views. The original torchvision v2 transformations operate on the PIL input in the prescribed order. `Views(V=1)` uses the deterministic evaluation transform even on the training folders. The probe's labels enter only a LayerNorm/linear head through detached features. AdamW gives the encoder and online probe separate learning rates and weight decays. The scheduler advances per update. GradScaler is enabled with BF16 autocast as in the source.
