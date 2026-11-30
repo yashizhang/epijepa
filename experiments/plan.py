@@ -140,6 +140,11 @@ class Plan:
         if refs:
             ref_score=max(self.accuracy(r) for r in refs)
             extra=[r for r in candidates if self.accuracy(r)>=ref_score-PROTOCOL["imagenette"]["competitive_gap_pp"]/100]
+            awaiting=[m for m in CANDIDATES if f"imagenette/raw/{m}" not in self.selections]
+            if awaiting:
+                possible=2*len(awaiting)+(0 if extra else 2*len({r["run"]["method"] for r in refs}))
+                self.reserve("imagenette",", ".join(awaiting),"raw","4-confirm",[1,2],possible,
+                             "remaining frozen validation selections and the one-percentage-point competitiveness threshold")
             if extra:
                 for name in ("epi","sigreg"):
                     group=[r for r in refs if r["run"]["method"]==name]
