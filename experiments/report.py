@@ -135,7 +135,7 @@ def plots(rows,traces,plan,pilots):
         paths.append(name)
     if pilots:
         fig,ax=plt.subplots(figsize=(9,max(3,len(pilots)*.28)))
-        ax.barh([r["key"] for r in pilots],[r["images_per_second"] for r in pilots],color=[COLORS[r["method"]] for r in pilots])
+        ax.barh([f"{r['dataset'].capitalize()} · {NAMES[r['method']]} · {r['norm'].upper()}" for r in pilots],[r["images_per_second"] for r in pilots],color=[COLORS[r["method"]] for r in pilots])
         ax.set_xlabel("Images per second over four updates, including first-step gradient diagnostics")
         ax.set_title("Real-data profiles on one H100")
         save(fig,"pilot_throughput")
