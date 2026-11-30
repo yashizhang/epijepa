@@ -72,7 +72,10 @@ def load_rows(plan):
                 row[f"{k}_collapsed_at_{threshold}"]=flag
         for loc,metrics in result.get("metrics",{}).items():
             for k,v in metrics.items():
-                row[loc+"_"+k]=v
+                if loc=="backbone" and k=="effective_rank":
+                    row["backbone_reference_validation_rank"]=v
+                else:
+                    row[loc+"_"+k]=v
         if "online_final" in result:
             row.update(online_final=result["online_final"],online_best=result["online_best"])
         if spec.dataset=="imagenette" and hist:
@@ -342,6 +345,14 @@ def imagenette_measurements(lines,rows):
         objective="score only" if r["only"] else f"{r['weight']:g}"
         lines.append(f"| {NAMES[r['method']]} | {objective} | {r['seed']} | {r['status']} | {r['epoch']} | {fmt([r],'online_final',2,100)} | {best} | {fmt([r],'backbone_validation_accuracy',2,100)} | {fmt([r],'backbone_knn20',2,100)} |")
     lines.append("")
+    controls=[r for r in measured if r["method"] in ("align","epi","sigreg") and r.get("backbone_reference_standardized_train_rank") is not None]
+    if controls:
+        lines.extend(["The upstream Imagenette rank uses coordinate-standardized backbone features from the training set. The raw backbone and head ranks below use 2,048 fixed validation images in evaluation mode.","",
+                      "| Control | λ | Seed | Standardized training backbone rank | Raw validation backbone rank | Raw validation head rank |",
+                      "|---|---:|---:|---:|---:|---:|"])
+        for r in controls:
+            lines.append(f"| {NAMES[r['method']]} | {r['weight']:g} | {r['seed']} | {fmt([r],'backbone_reference_standardized_train_rank')} | {fmt([r],'backbone_effective_rank')} | {fmt([r],'raw_head_effective_rank')} |")
+        lines.append("")
 
 
 def cifar_search(lines,rows,plan):
@@ -543,6 +554,11 @@ def report():
             if abs(difference)>2: text+=". The difference exceeds the predeclared 2-point investigation threshold"
         lines.append(text+".")
     lines.append("[Per-seed comparisons against the published validation table](evidence/reproduction.csv)")
+    reproduced=[r for r in rows if r["stage"]==1 and r.get("embedding_effective_rank") is not None]
+    if len(reproduced)==9:
+        ranks=[f"{NAMES[m]} {fmt([r for r in reproduced if r['method']==m],'embedding_effective_rank')}" for m in ("align","epi","sigreg")]
+        lines.extend(["","On all 5,000 validation examples, the original covariance-rank calculation on the loss input gives "+", ".join(ranks)+
+                      ". EpiJEPA and alignment use post-BatchNorm embeddings, and SIGReg uses raw embeddings. The raw-head and loss-input ranks in the comparison tables use the fixed 2,048-example diagnostic set."])
     lines.extend(["","## Reference recipes on CIFAR-10","",
                   "Alignment, EpiJEPA and the three candidates use non-affine output BatchNorm. SIGReg uses raw outputs. Accuracies refer to the backbone. Multiple seeds are summarized with the sample SD.",""])
     comparison_report(lines,rows,plan,"cifar","reference")
