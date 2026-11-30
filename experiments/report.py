@@ -425,6 +425,10 @@ def report():
         lines.extend(["","| Run | Status | Last complete epoch | Frozen validation % | Raw covariance rank | Reason |","|---|---|---:|---:|---:|---|"])
         for r in failed: lines.append(f"| {r['key']} | {r['status']} | {r['epoch']} | {fmt([r],'backbone_validation_accuracy',2,100)} | {fmt([r],'raw_head_effective_rank')} | {r['reason'] or 'Raw-head trace below the declared threshold'} |")
     lines.extend(["","## Implementation checks and cost","","FP64 directional derivatives cover each candidate and both halves of the held-out rollout. On CIFAR, a deterministic small-batch check reproduced calibration, one AdamW update and BatchNorm state for all three reference controls. A CPU continuation check reproduced the model, optimizer, calibration and RNG states exactly. [Candidate checks](evidence/candidate-validation.txt) · [Reference and resume checks](evidence/protocol-validation.txt)",""])
+    allocation=read_json(EVIDENCE/"eai_cost.json")
+    if allocation:
+        lines.append(f"As of {allocation['as_of']}, {allocation['verified_jobs']} verified single-H100 jobs on {allocation['account']} account for {allocation['total_gpu_hours']:.2f} GPU-hours from job start to finish or snapshot. This includes profiling, replay and verification. The cost table breaks down timed phases within benchmark runs. [EAI job accounting](evidence/eai_jobs.csv)")
+        lines.append("")
     replay=read_json(EVIDENCE/"imagenette-resume.json")
     if replay:
         lines.append(f"On a real Imagenette CUDA continuation, the next image tensor, batch IDs, learning rates and scaler matched. The maximum next-loss difference was {replay['max_loss_difference']:.3g}. The largest parameter or buffer difference after the update was {replay['max_parameter_or_buffer_difference']:.3g}. [GPU replay evidence](evidence/imagenette-resume.json)")

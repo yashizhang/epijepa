@@ -73,6 +73,9 @@ python3 -m experiments.submit --account snow.research.er worker imagenette --cou
 # Frozen official evaluation example for a fixed control, after the global lock
 ../.venv/bin/python -m experiments.run --dataset cifar --method epi --norm bn --weight 0.3 --seed 0 --official
 
+# Refresh EAI allocation durations when connected to the scheduler
+../.venv/bin/python -m experiments.accounting
+
 # Regenerate measured tables, result figures and report from saved artifacts
 OPENBLAS_NUM_THREADS=2 ../.venv/bin/python -m experiments.report
 ../.venv/bin/python -m experiments.audit_results
