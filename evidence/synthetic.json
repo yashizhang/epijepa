@@ -1,0 +1,137 @@
+[
+  {
+    "method": "local",
+    "input": "zero",
+    "score": 0.1424838718714465,
+    "grad_norm": 0.000707987969286371,
+    "directional_derivative": -5.1351857826780784e-05,
+    "perturbation_delta": -5.1894236074989664e-08,
+    "perturbation_size": 0.001
+  },
+  {
+    "method": "slice",
+    "input": "zero",
+    "score": 0.002738369598045848,
+    "grad_norm": 2.281884795856499e-05,
+    "directional_derivative": 3.3291502620767173e-07,
+    "perturbation_delta": 3.2503030648889375e-10,
+    "perturbation_size": 0.001
+  },
+  {
+    "method": "cond",
+    "input": "zero",
+    "score": 0.003370070879473455,
+    "grad_norm": 1.9338556473230336e-05,
+    "directional_derivative": 1.0800884310678017e-07,
+    "perturbation_delta": 9.498758030135335e-11,
+    "perturbation_size": 0.001
+  },
+  {
+    "method": "local",
+    "input": "constant",
+    "score": 6.58693567766068,
+    "grad_norm": 0.8848580419805396,
+    "directional_derivative": -0.01593411092174357,
+    "perturbation_delta": -1.592729819943628e-05,
+    "perturbation_size": 0.001
+  },
+  {
+    "method": "slice",
+    "input": "constant",
+    "score": 0.08040336161796043,
+    "grad_norm": 0.009233699421979264,
+    "directional_derivative": -0.0004362405585070668,
+    "perturbation_delta": -4.3623001673431805e-07,
+    "perturbation_size": 0.001
+  },
+  {
+    "method": "cond",
+    "input": "constant",
+    "score": 0.12350062004687751,
+    "grad_norm": 0.015069772663628448,
+    "directional_derivative": -0.00019054653270505638,
+    "perturbation_delta": -1.904413316350384e-07,
+    "perturbation_size": 0.001
+  },
+  {
+    "method": "local",
+    "input": "near_constant",
+    "score": 6.586745451148252,
+    "grad_norm": 0.8848338467725714,
+    "directional_derivative": -0.015929972245374863,
+    "perturbation_delta": -1.592315972409608e-05,
+    "perturbation_size": 0.001
+  },
+  {
+    "method": "slice",
+    "input": "near_constant",
+    "score": 0.08040142632117145,
+    "grad_norm": 0.00923355516387819,
+    "directional_derivative": -0.0004362222367319776,
+    "perturbation_delta": -4.3621169520946523e-07,
+    "perturbation_size": 0.001
+  },
+  {
+    "method": "cond",
+    "input": "near_constant",
+    "score": 0.12349750592872284,
+    "grad_norm": 0.015069459256464114,
+    "directional_derivative": -0.00019050058349694062,
+    "perturbation_delta": -1.9039538431964154e-07,
+    "perturbation_size": 0.001
+  },
+  {
+    "method": "local",
+    "input": "rank_one",
+    "score": 0.7480878182535374,
+    "grad_norm": 0.1725124650202746,
+    "directional_derivative": -0.0019301081870186382,
+    "perturbation_delta": -1.929413496859489e-06,
+    "perturbation_size": 0.001
+  },
+  {
+    "method": "slice",
+    "input": "rank_one",
+    "score": 0.0023930320139904804,
+    "grad_norm": 0.00038376032087702013,
+    "directional_derivative": 5.4331849747171665e-06,
+    "perturbation_delta": 5.431984036186055e-09,
+    "perturbation_size": 0.001
+  },
+  {
+    "method": "cond",
+    "input": "rank_one",
+    "score": 0.016004918703507544,
+    "grad_norm": 0.00369621837607509,
+    "directional_derivative": -3.835269966650295e-05,
+    "perturbation_delta": -3.8345453978738675e-08,
+    "perturbation_size": 0.001
+  },
+  {
+    "method": "local",
+    "input": "full_rank",
+    "score": 0.02335919996642277,
+    "grad_norm": 0.010283128933932824,
+    "directional_derivative": 1.859369564015704e-05,
+    "perturbation_delta": 1.8704430317095788e-08,
+    "perturbation_size": 0.001
+  },
+  {
+    "method": "slice",
+    "input": "full_rank",
+    "score": 0.0005028468034970705,
+    "grad_norm": 0.00012160208694177853,
+    "directional_derivative": -5.260600795562792e-06,
+    "perturbation_delta": -5.26174198656193e-09,
+    "perturbation_size": 0.001
+  },
+  {
+    "method": "cond",
+    "input": "full_rank",
+    "score": 3.80642005188489e-05,
+    "grad_norm": 0.00022443265838596738,
+    "directional_derivative": 1.1080944756350546e-05,
+    "perturbation_delta": 1.1081147145708403e-08,
+    "perturbation_size": 0.001
+  }
+]

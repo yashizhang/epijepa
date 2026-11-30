@@ -1,0 +1,11 @@
+{
+  "upstream": "0d43616d8c362c97cbf431e6a1cc69a87545d17b",
+  "lejepa_revision": "c293d291ca87cd4fddee9d3fffe4e914c7272052",
+  "cifar": {"batch": 256, "views": 2, "epochs": 100, "dim": 64, "split_seed": 746, "train": 45000, "validation": 5000, "probe_size": 45000, "encoder": "CIFAR-stem ResNet18", "backbone_dim": 512, "learning_rate": 0.0003, "weight_decay": 0.0001, "schedule": "constant", "arithmetic": "fp32_no_tf32", "diagnostic_every": 10, "probe": "RidgeClassifier(alpha=1); training coordinate means and scalar standard deviation", "weights": [0.01, 0.03, 0.1, 0.3, 1.0], "boundary_weights": [0.003, 3.0], "seeds": [0,1,2], "archive_md5": "c58f30108f718f92721af3b95e74349a"},
+  "imagenette": {"batch": 256, "views": 4, "epochs": 800, "dim": 16, "image_size": 128, "train": 9469, "validation": 3925, "encoder": "vit_small_patch8_224", "backbone_dim": 512, "projector_hidden": [2048,2048], "drop_path": 0.1, "pretrained": false, "learning_rate": 0.002, "weight_decay": 0.05, "online_lr": 0.001, "online_weight_decay": 1e-7, "warmup_factor": 0.01, "warmup_epochs": 1, "cosine_eta_min": 0.001, "arithmetic":"bf16_encoder_gradscaler", "diagnostic_every": 80, "workers": 8, "validation_workers": 4, "probe":"coordinate-standardized LogisticRegression(max_iter=2000,n_jobs=-1)", "weights": [0.01, 0.02, 0.05, 0.1, 0.2], "initial_seed": 0, "competitive_gap_pp": 1.0, "archive_md5":"e793b78cc4c9e9a4ccc0c1155377a412"},
+  "auxiliary": {"local": {"layers":4,"width":64,"logscale_bound":2,"draws":1}, "slice":{"directions":64,"components":8,"sd_floor":0.001}, "cond":{"partitions":4,"width":64,"logsd_bounds":[-7,5]}, "steps":4,"inner_lr_order":[0.01,0.003,0.03],"calibration_batches":4,"scale_tolerance":1e-8},
+  "reference_scores": {"width":64,"ridge":3,"eta":30,"CIFAR_sigreg_slices":1024,"Imagenette_sigreg_slices":256,"knots":17},
+  "collapse": {"location":"raw_head","trace_ratio":0.0001,"sensitivity":[0.00001,0.0001,0.001],"relative_eigenvalue_thresholds":[1e-8,0.000001,0.0001],"absolute_eigenvalue_thresholds":[1e-12,1e-8],"fixed_examples":2048},
+  "selection": {"metric":"frozen validation backbone accuracy","shortlist":2,"ties":"smaller coefficient","eligible":"full-schedule completed and finite, with raw-head trace ratio at least 1e-4","material_reproduction_difference_pp":2},
+  "pilot_updates": 4
+}
