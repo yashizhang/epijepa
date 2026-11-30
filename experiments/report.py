@@ -146,6 +146,38 @@ def representative(rows,plan,dataset,comparison,method):
     return next((r for r in choices if r["weight"]==weight),None)
 
 
+def measurement_axis(ax):
+    curves=[np.asarray(line.get_ydata(),dtype=float) for line in ax.lines]
+    if not curves:
+        return
+    values=np.concatenate(curves)
+    values=values[np.isfinite(values)]
+    if not len(values):
+        return
+    if values.min()>0:
+        ax.set_yscale("log")
+        return
+    nonzero=np.abs(values[values!=0])
+    if not len(nonzero):
+        ax.set_yticks([0])
+        return
+    # Use the smallest measured magnitude for the linear region around zero.
+    # A fixed tiny threshold would add empty decades and obscure exact collapse.
+    low=int(np.floor(np.log10(nonzero.min())))
+    ax.set_yscale("symlog",linthresh=10.**low)
+    pos,neg=values[values>0],-values[values<0]
+    hi_pos=int(np.floor(np.log10(pos.max()))) if len(pos) else low-1
+    hi_neg=int(np.floor(np.log10(neg.max()))) if len(neg) else low-1
+    step=max(1,int(np.ceil((hi_pos+hi_neg-2*low+2)/6)))
+    first=low+step//2
+    ticks=sorted([-10.**e for e in range(first,hi_neg+1,step)]+[0.]+[10.**e for e in range(first,hi_pos+1,step)])
+    ax.set_yticks(ticks)
+    if not len(neg):
+        ax.set_ylim(bottom=0)
+    elif not len(pos):
+        ax.set_ylim(top=0)
+
+
 def plots(rows,traces,plan,pilots):
     PLOTS.mkdir(parents=True,exist_ok=True)
     paths=[]
@@ -246,7 +278,7 @@ def plots(rows,traces,plan,pilots):
                 if col==0: ax.set_ylabel(labels[line])
                 if line==0: ax.set_title(f"{ds} · {comp}")
                 if kind=="covariance_spectra" or (kind=="variance_rank" and line==0) or kind=="scale_behavior":
-                    ax.set_yscale("symlog",linthresh=1e-10)
+                    measurement_axis(ax)
                 if line==0 and ax.get_legend_handles_labels()[0]:
                     ax.legend(fontsize=7)
         if any_line: save(fig,kind)
