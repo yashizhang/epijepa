@@ -303,6 +303,45 @@ def imagenette_measurements(lines,rows):
     lines.append("")
 
 
+def cifar_search(lines,rows,plan):
+    methods=[(n,m) for n in ("bn","raw") for m in CANDIDATES]+[("raw","epi")]
+    index={(r["norm"],r["method"],r["weight"],r["seed"]):r for r in rows if r["dataset"]=="cifar" and not r["only"]}
+    def cell(r):
+        if r is None:
+            return "—"
+        if r.get("backbone_validation_accuracy") is not None:
+            measured=f"{100*r['backbone_validation_accuracy']:.2f}"
+            return measured if r["status"]=="completed" else measured+f" ({r['status']})"
+        if r["status"]=="diverged":
+            return f"failed e{r['epoch']+1}"
+        return r["status"]
+    lines.extend(["## CIFAR validation search","",
+                  "The first table gives seed-0 frozen backbone percentages. The 0.003 and 3 rows contain only boundary extensions. A numerical failure after 100 epochs keeps its measured probe and status. Early failures show the first unfinished epoch.","",
+                  "| β | "+" | ".join(f"{NAMES[m]} {n.upper()}" for n,m in methods)+" |",
+                  "|---:|"+"---:|"*len(methods)])
+    weights=sorted({r["weight"] for r in rows if r["dataset"]=="cifar" and not r["only"] and r["seed"]==0 and (r["norm"],r["method"]) in methods})
+    for w in weights:
+        lines.append(f"| {w:g} | "+" | ".join(cell(index.get((n,m,w,0))) for n,m in methods)+" |")
+    finalists=[r for r in rows if r["stage"]=="2-confirm"]
+    if finalists:
+        lines.extend(["","The confirmation means require three eligible seeds. The selected row has the highest three-seed mean in its comparison.","",
+                      "| Head | Method | β | Seed 0 % | Seed 1 % | Seed 2 % | Mean ± SD % | Decision |",
+                      "|---|---|---:|---:|---:|---:|---:|---|"])
+        for n,m in methods:
+            decision=plan.selections.get(f"cifar/{n}/{m}")
+            for w in sorted({r["weight"] for r in finalists if (r["norm"],r["method"])==(n,m)}):
+                triple=[index[n,m,w,s] for s in range(3)]
+                valid=all(r["status"]=="completed" for r in triple)
+                outcome="eligible" if valid else "ineligible"
+                if decision is None:
+                    outcome="pending"
+                elif decision["weight"]==w:
+                    outcome="selected"
+                avg=fmt(triple,"backbone_validation_accuracy",2,100) if valid else "—"
+                lines.append(f"| {n} | {NAMES[m]} | {w:g} | "+" | ".join(cell(r) for r in triple)+f" | {avg} | {outcome} |")
+    lines.append("")
+
+
 def official_measurements(lines,rows):
     observed=[r for r in rows if r.get("backbone_test_accuracy") is not None]
     if not observed:
@@ -452,6 +491,7 @@ def report():
     comparison_report(lines,rows,plan,"cifar","reference")
     lines.extend(["## Standalone comparison on CIFAR-10","","The loss receives raw head outputs in every arm. Backbone normalization is retained.",""])
     comparison_report(lines,rows,plan,"cifar","raw")
+    cifar_search(lines,rows,plan)
     lines.extend(["## Imagenette transfer","","Both comparisons share the raw projector. The selected result is exploratory and validation-selected.",""])
     comparison_report(lines,rows,plan,"imagenette","raw")
     imagenette_measurements(lines,rows)
