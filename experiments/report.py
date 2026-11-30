@@ -166,6 +166,31 @@ def plots(rows,traces,plan,pilots):
             if ax.get_legend_handles_labels()[0]: ax.legend(fontsize=7)
         axes[0].set_ylabel("Seed-0 frozen validation accuracy (%)")
         save(fig,"validation_accuracy")
+        if any(v.get("weight") is not None for v in plan.selections.values()):
+            fig,axes=plt.subplots(1,3,figsize=(14,4.7),sharey=True)
+            for ax,(ds,comp) in zip(axes,COMPARISONS):
+                official=ds=="cifar" and plan.test_lock is not None
+                metric="backbone_test_accuracy" if official else "backbone_validation_accuracy"
+                labels=[]
+                for m in ("align","epi","sigreg",*CANDIDATES):
+                    weights=([.1,.2] if ds=="imagenette" and m=="epi" else [choice_weight(plan,ds,comp,m)])
+                    for weight in weights:
+                        label=NAMES[m]+(f" {weight:g}" if len(weights)>1 else "")
+                        index=len(labels)
+                        labels.append(label)
+                        vals=[100*r[metric] for r in final if relevant(r,ds,comp) and r["method"]==m and
+                              r["weight"]==weight and not r["only"] and r.get(metric) is not None]
+                        if vals:
+                            ax.errorbar(index,statistics.mean(vals),yerr=statistics.stdev(vals) if len(vals)>1 else None,
+                                        color=COLORS[m],marker="o",capsize=4,markersize=6)
+                ax.set_xticks(range(len(labels)),labels,rotation=38,ha="right")
+                ax.set_xlim(-.5,len(labels)-.5)
+                ax.set_ylim(0,100)
+                split="official test" if official else "validation"
+                ax.set_title(f"{ds} · {comp} · {split}")
+                ax.grid(axis="y",alpha=.25)
+            axes[0].set_ylabel("Frozen backbone accuracy (%), mean ± sample SD")
+            save(fig,"selected_accuracy")
     observed=any(h for _,h in traces.values())
     if not observed: return paths
     for kind,labels in [("variance_rank",("Raw-head trace / initial trace","Covariance effective rank")),
