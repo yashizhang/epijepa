@@ -76,13 +76,22 @@ def load_rows(plan):
                 row[loc+"_test_accuracy"]=metrics["test_accuracy"]
                 row[loc+"_test_knn20"]=metrics["test_knn20"]
             row["official_probe_seconds"]=official["seconds"]["official_probe"]
+            row["official_peak_GiB"]=official["peak_bytes"]["official_probe"]/2**30
         costspec=result.get("cost",state)
         seconds=costspec.get("seconds",{})
         peak=costspec.get("peak_allocated_bytes",costspec.get("peak_bytes",{}))
         if seconds:
+            wall=costspec.get("total_wall_seconds")
+            source="training process timer" if wall is not None else None
+            logs=sorted(path.glob("train-*.log"))
+            if wall is None and row["status"] in SCIENTIFIC and len(logs)==1 and state.get("updated"):
+                start=datetime.datetime.strptime(logs[0].stem,"train-%Y%m%dT%H%M%S.%fZ").replace(tzinfo=datetime.timezone.utc)
+                wall=state["updated"]-start.timestamp()
+                source="attempt start to terminal status, including process startup"
             costs.append(dict(key=spec.key,status=row["status"],**{k+"_s":v for k,v in seconds.items()},
                               **{k+"_peak_GiB":v/2**30 for k,v in peak.items()},official_probe_seconds=row.get("official_probe_seconds"),
-                              total_wall_s=costspec.get("total_wall_seconds"),total_gpu_h=costspec.get("total_gpu_hours")))
+                              official_probe_peak_GiB=row.get("official_peak_GiB"),total_wall_s=wall,wall_source=source,
+                              total_gpu_h=wall/3600 if wall is not None else None))
             row["training_hours"]=seconds.get("training",0)/3600
             row["peak_training_GiB"]=peak.get("training",0)/2**30
         if hist:
@@ -383,6 +392,16 @@ def report():
                     ("trace","trace_ratio","effective_rank","participation_ratio","rank_fraction","mean_norm","sample_norm","pairwise_distance","collapsed")}))
     table(EVIDENCE/"trajectories.csv",trajectory)
     table(EVIDENCE/"objectives.csv",objectives)
+    failures=[]
+    for row in rows:
+        failure=read_json(OUT/"runs"/row["key"]/"nonfinite.json")
+        if not failure: continue
+        diag=failure.get("auxiliary",{})
+        failures.append(dict(key=row["key"],epoch=failure["epoch"],step=failure["step"],score=failure.get("score"),
+                             alignment=failure.get("alignment"),loss=failure.get("loss"),gradients=failure.get("gradients"),
+                             view_scores=diag.get("view_scores"),fit_nll=diag.get("fit_curve"),held_nll=diag.get("held_curve"),
+                             density_scale_curve=diag.get("scale_curve"),negative_task_fraction=diag.get("negative_task_fraction")))
+    table(EVIDENCE/"nonfinite_steps.csv",failures)
     pilots=[]
     for r in plan.pilots.values():
         spec=Run(**r["run"])
@@ -521,7 +540,7 @@ def report():
         lines.append(f"The first Imagenette profiling job recorded {len(startup)} startup failures because its container lacked the Git executable. Reading the mounted checkout revision directly allowed the rerun to proceed. [Attempt log inventory](evidence/attempts.csv)")
         lines.append("")
     for fig in figures: lines.append(f"- [{fig.replace('_',' ').capitalize()}](evidence/figures/{fig}.png)")
-    lines.extend(["","[Launch, resume, evaluation and regeneration commands](METHOD.md) · [Collapse-threshold sensitivity](evidence/collapse_sensitivity.csv) · [Raw-feature trajectories](evidence/trajectories.csv) · [Losses, auxiliary learning curves and scale saturation](evidence/objectives.csv) · [Reference audit](REFERENCE_AUDIT.md)",""])
+    lines.extend(["","[Launch, resume, evaluation and regeneration commands](METHOD.md) · [Collapse-threshold sensitivity](evidence/collapse_sensitivity.csv) · [Raw-feature trajectories](evidence/trajectories.csv) · [Losses, auxiliary learning curves and scale saturation](evidence/objectives.csv) · [Failing updates and held-out NLL curves](evidence/nonfinite_steps.csv) · [Reference audit](REFERENCE_AUDIT.md)",""])
     atomic(ROOT/"RESULTS.md",lambda f:f.write("\n".join(lines).encode()))
     print("Generated",len(rows),"training rows,",len(groups),"measured configuration groups and",len(figures),"figures",flush=True)
 

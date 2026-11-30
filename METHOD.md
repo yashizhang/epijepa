@@ -59,6 +59,7 @@ OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 ../.venv/bin/python -m pytest -q tests
 # Profile each dataset on an approved one-GPU job
 python3 -m experiments.submit --account snow.research.er profile cifar
 python3 -m experiments.submit --account snow.research.er profile imagenette
+python3 -m experiments.submit --account snow.research.er verify imagenette
 
 # Maintain the study worker pools, perform staged selection, and resume on interruption
 ../.venv/bin/python -u -m experiments.supervise --account snow.research.er --cifar-workers 16 --imagenette-workers 12
@@ -80,6 +81,7 @@ python3 -m experiments.submit --account snow.research.er worker imagenette --cou
 OPENBLAS_NUM_THREADS=2 ../.venv/bin/python -m experiments.report
 ../.venv/bin/python -m experiments.audit_results
 ../.venv/bin/python -m experiments.revisions
+../.venv/bin/python -m experiments.verify_completion
 ```
 
 Scientific failures write the raw objective diagnostics. The terminal-state instrumentation also snapshots the encoder, optimizer, auxiliary and process RNGs after a failing forward. For early failures predating that instrumentation, a separate diagnostic replay can reconstruct a checkpoint under the same seed and configuration, capped at the originally failed epoch. Each replay records whether the failure step matched.
@@ -89,3 +91,5 @@ python3 -m experiments.submit --account snow.research.er replay imagenette
 ```
 
 The launcher resumes full runs at the last atomic epoch checkpoint. Interrupted partial epochs are repeated with restored randomness. Training and official evaluation each write a separate log per process attempt. The four-update profiling directory cannot satisfy a full-run task.
+
+The completion check reconstructs the required grid, boundary extensions, shortlists, winners and official-test eligibility from the individual validation records. It verifies the timing of the first official attempt against the last selection-training result, reads the saved training and RNG state, and checks source dimensions, spectra, exposure and profile coverage. The per-run data include the last observed online epoch for early Imagenette failures and separate terminal frozen probes when an optimizer failed at full budget.
