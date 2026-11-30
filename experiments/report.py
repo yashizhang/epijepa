@@ -253,6 +253,17 @@ def report():
     table(EVIDENCE/"runs.csv",rows)
     table(EVIDENCE/"groups.csv",groups)
     table(EVIDENCE/"cost.csv",costs)
+    reference={(r["method"],r["beta"],r["seed"]):r for r in read_json(ROOT/"results/cifar_validation.json")}
+    replications=[]
+    for r in rows:
+        if r["stage"]!=1: continue
+        ref=reference[(r["method"],r["weight"],r["seed"])]
+        measured=r.get("backbone_validation_accuracy")
+        replications.append(dict(key=r["key"],status=r["status"],seed=r["seed"],
+            external_validation_pct=ref["backbone_val"],reproduction_validation_pct=100*measured if measured is not None else None,
+            difference_pp=100*measured-ref["backbone_val"] if measured is not None else None,
+            external_embedding_rank=ref["embedding_rank"],reproduction_embedding_rank=r.get("embedding_effective_rank")))
+    table(EVIDENCE/"reproduction.csv",replications)
     save_json(EVIDENCE/"aggregate.json",dict(rows=rows,groups=groups,contingent=plan.reservations,selections=plan.selections))
     trajectory=[]
     for r in rows:
@@ -303,6 +314,7 @@ def report():
             text+=f" and a {difference:+.2f} percentage-point difference from the published validation mean"
             if abs(difference)>2: text+=". The difference exceeds the predeclared 2-point investigation threshold"
         lines.append(text+".")
+    lines.append("[Per-seed comparisons against the published validation table](evidence/reproduction.csv)")
     lines.extend(["","## Reference recipes on CIFAR-10","",
                   "Alignment, EpiJEPA and the three candidates use non-affine output BatchNorm. SIGReg uses raw outputs. Accuracies refer to the backbone. Multiple seeds are summarized with the sample SD.",""])
     comparison_report(lines,rows,plan,"cifar","reference")
