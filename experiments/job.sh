@@ -20,6 +20,7 @@ fi
 nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv
 "$project/.venv/bin/python" -c 'import torch; print(torch.__version__, torch.cuda.get_device_name(), flush=True)'
 case "$1" in
+  replay)  exec "$project/.venv/bin/python" -u -m experiments.replay_failures "$2" ;;
   verify)  exec "$project/.venv/bin/python" -u -m experiments.verify_imagenette ;;
   profile) exec "$project/.venv/bin/python" -u -m experiments.profile "$2" ;;
   worker)  exec "$project/.venv/bin/python" -u -m experiments.queue "$2" ;;

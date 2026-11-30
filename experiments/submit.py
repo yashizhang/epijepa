@@ -39,11 +39,11 @@ def submit(mode,dataset,account):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--account",required=True,choices=[ACCOUNT])
-    p.add_argument("mode",choices=["profile","worker","verify"])
+    p.add_argument("mode",choices=["profile","worker","verify","replay"])
     p.add_argument("dataset",choices=["cifar","imagenette","all"])
     p.add_argument("--count",type=int,default=1)
     a=p.parse_args()
-    if a.mode=="profile" and a.dataset=="all":
+    if a.mode in ("profile","replay") and a.dataset=="all":
         p.error("profile one dataset per job")
     if a.mode=="verify" and a.dataset!="imagenette":
         p.error("verify uses the real Imagenette CUDA loader")
