@@ -266,13 +266,24 @@ def report():
     table(EVIDENCE/"reproduction.csv",replications)
     save_json(EVIDENCE/"aggregate.json",dict(rows=rows,groups=groups,contingent=plan.reservations,selections=plan.selections))
     trajectory=[]
+    objectives=[]
     for r in rows:
         ini,hist=traces[r["key"]]
+        for h in hist:
+            curve=h.get("scale_curve")
+            scale=curve[-1] if curve else [None]*4
+            objectives.append(dict(key=r["key"],epoch=h["epoch"],alignment=h["alignment"],score=h["score"],
+                normalized_score=h["normalized_score"],alignment_term=h["alignment_term"],regularization_term=h["regularization_term"],
+                alignment_grad_norm=h.get("alignment_grad_norm"),regularizer_grad_norm=h.get("regularizer_grad_norm"),
+                gradient_ratio=h.get("regularizer_over_alignment"),fit_curve=h.get("fit_curve"),held_curve=h.get("held_curve"),
+                initial_view_nll=h.get("initial_nll"),view_scores=h.get("view_scores"),negative_task_fraction=h.get("negative_task_fraction"),
+                mean_batch_min_scale=scale[0],mean_batch_max_scale=scale[1],scale_saturation_fraction=scale[2],nonfinite_scale_fraction=scale[3]))
         for ep,fixed in ([(0,ini)] if ini else [])+[(h["epoch"],h["fixed"]) for h in hist if "fixed" in h]:
             for loc,values in fixed.items():
                 trajectory.append(dict(key=r["key"],epoch=ep,location=loc,**{k:values[k] for k in
                     ("trace","trace_ratio","effective_rank","participation_ratio","rank_fraction","mean_norm","sample_norm","pairwise_distance","collapsed")}))
     table(EVIDENCE/"trajectories.csv",trajectory)
+    table(EVIDENCE/"objectives.csv",objectives)
     pilots=[]
     for r in plan.pilots.values():
         spec=Run(**r["run"])
@@ -405,7 +416,7 @@ def report():
         lines.append(f"The first Imagenette profiling job recorded {len(startup)} startup failures because its container lacked the Git executable. Reading the mounted checkout revision directly allowed the rerun to proceed. [Attempt log inventory](evidence/attempts.csv)")
         lines.append("")
     for fig in figures: lines.append(f"- [{fig.replace('_',' ').capitalize()}](evidence/figures/{fig}.png)")
-    lines.extend(["","[Launch, resume, evaluation and regeneration commands](METHOD.md) · [Raw-feature trajectories](evidence/trajectories.csv) · [Reference audit](REFERENCE_AUDIT.md)",""])
+    lines.extend(["","[Launch, resume, evaluation and regeneration commands](METHOD.md) · [Raw-feature trajectories](evidence/trajectories.csv) · [Losses, auxiliary learning curves and scale saturation](evidence/objectives.csv) · [Reference audit](REFERENCE_AUDIT.md)",""])
     atomic(ROOT/"RESULTS.md",lambda f:f.write("\n".join(lines).encode()))
     print("Generated",len(rows),"training rows,",len(groups),"measured configuration groups and",len(figures),"figures",flush=True)
 
