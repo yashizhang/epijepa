@@ -66,6 +66,10 @@ def load_rows(plan):
                 row[loc+"_"+k]=v
         if "online_final" in result:
             row.update(online_final=result["online_final"],online_best=result["online_best"])
+        if spec.dataset=="imagenette" and hist:
+            best=max(hist,key=lambda h:h["online_validation_accuracy"])
+            row.update(highest_observed_online=best["online_validation_accuracy"],best_online_epoch=best["epoch"],
+                       last_observed_online=hist[-1]["online_validation_accuracy"])
         official=(read_json(path/"official.json") if plan.test_lock and spec.key in plan.test_lock["official_runs"] else None)
         if official:
             for loc,metrics in official["metrics"].items():
@@ -244,8 +248,12 @@ def plots(rows,traces,plan,pilots):
 def fmt(group,col,digits=2,mult=1):
     values=[r[col]*mult for r in group if r.get(col) is not None]
     if not values: return "—"
-    sd=f" ± {statistics.stdev(values):.{digits}f}" if len(values)>1 else ""
-    return f"{statistics.mean(values):.{digits}f}"+sd
+    def number(x):
+        if x and (abs(x)<max(10**(-digits),1e-3) or abs(x)>=1e6):
+            return f"{x:.2e}"
+        return f"{x:.{digits}f}"
+    sd=" ± "+number(statistics.stdev(values)) if len(values)>1 else ""
+    return number(statistics.mean(values))+sd
 
 
 def comparison_report(lines,rows,plan,ds,comp):
@@ -258,17 +266,74 @@ def comparison_report(lines,rows,plan,ds,comp):
         return
     lines.extend(["| Method | Weight | Seeds | Frozen validation % | 20-NN % | Raw trace | Raw trace / init | Raw covariance rank | Loss-input rank | Training GPU-h |",
                   "|---|---:|---|---:|---:|---:|---:|---:|---:|---:|"])
-    for m,rs in selected.items():
+    comparisons=list(selected.items())
+    if ds=="imagenette":
+        other=[r for r in rows if r["dataset"]==ds and r["status"] in FINAL and r["method"]=="epi" and r["weight"]==.2 and not r["only"]]
+        comparisons.insert(3,("epi",other))
+    for m,rs in comparisons:
         if not rs: continue
         seeds=", ".join(str(r["seed"]) for r in rs)
         lines.append(f"| {NAMES[m]} | {rs[0]['weight']:g} | {seeds} | {fmt(rs,'backbone_validation_accuracy',2,100)} | {fmt(rs,'backbone_knn20',2,100)} | {fmt(rs,'raw_head_trace',4)} | {fmt(rs,'raw_head_trace_ratio',4)} | {fmt(rs,'raw_head_effective_rank',2)} | {fmt(rs,'loss_input_effective_rank',2)} | {fmt(rs,'training_hours',2)} |")
-    if ds=="imagenette":
-        lines.extend(["","| Method | λ | Final online % | Best online % | Frozen validation % |","|---|---:|---:|---:|---:|"])
-        shown=[r for r in rows if r["dataset"]==ds and r["status"] in FINAL and r["method"]=="epi" and r["weight"]==.2 and not r["only"]]
-        for rs in [*selected.values(),shown]:
-            if rs:
-                lines.append(f"| {NAMES[rs[0]['method']]} | {rs[0]['weight']:g} | {fmt(rs,'online_final',2,100)} | {fmt(rs,'online_best',2,100)} | {fmt(rs,'backbone_validation_accuracy',2,100)} |")
     lines.append("")
+
+
+def imagenette_measurements(lines,rows):
+    measured=[r for r in rows if r["dataset"]=="imagenette" and
+              (r["status"] in SCIENTIFIC or r.get("backbone_validation_accuracy") is not None)]
+    if not measured:
+        return
+    lines.extend(["The final online and frozen columns require the full 800 epochs. The highest observed online accuracy uses the available complete epochs. Its epoch appears in parentheses. The frozen backbone probe determines selection.","",
+                  "| Method | λ or objective | Seed | Status | Epochs | Final online % | Highest online % (epoch) | Frozen validation % | 20-NN % |",
+                  "|---|---|---:|---|---:|---:|---:|---:|---:|"])
+    for r in measured:
+        best=fmt([r],"highest_observed_online",2,100)
+        if r.get("best_online_epoch") is not None:
+            best+=f" ({r['best_online_epoch']})"
+        objective="score only" if r["only"] else f"{r['weight']:g}"
+        lines.append(f"| {NAMES[r['method']]} | {objective} | {r['seed']} | {r['status']} | {r['epoch']} | {fmt([r],'online_final',2,100)} | {best} | {fmt([r],'backbone_validation_accuracy',2,100)} | {fmt([r],'backbone_knn20',2,100)} |")
+    lines.append("")
+
+
+def official_measurements(lines,rows):
+    observed=[r for r in rows if r.get("backbone_test_accuracy") is not None]
+    if not observed:
+        lines.append("No new official-test measurement is available.")
+        return
+    by_config=defaultdict(list)
+    for r in observed:
+        by_config[r["norm"],r["method"],r["weight"]].append(r)
+    lines.extend(["Each seed column gives the frozen backbone validation / official test percentages. Aggregates use the sample SD across seeds. The raw SIGReg control serves both CIFAR comparisons.","",
+                  "| Head | Method | β | Seed 0 | Seed 1 | Seed 2 | Official backbone % | Official 20-NN % |",
+                  "|---|---|---:|---:|---:|---:|---:|---:|"])
+    for (norm,method,weight),observations in by_config.items():
+        seed_results={r["seed"]:f"{100*r['backbone_validation_accuracy']:.2f} / {100*r['backbone_test_accuracy']:.2f}" for r in observations}
+        cells=" | ".join(seed_results.get(i,"—") for i in range(3))
+        lines.append(f"| {norm} | {NAMES[method]} | {weight:g} | {cells} | {fmt(observations,'backbone_test_accuracy',2,100)} | {fmt(observations,'backbone_test_knn20',2,100)} |")
+
+
+def ablation_measurements(lines,rows):
+    groups=defaultdict(list)
+    for r in rows:
+        if r["only"]:
+            groups[r["dataset"],r["norm"],r["method"]].append(r)
+    if not groups:
+        return
+    lines.extend(["","The ablation removes agreement and trains on −S/S₀. Each seed cell gives the full-budget frozen backbone accuracy when available. A dagger marks a retained probe from a run with nonfinite optimizer state. The group summaries use eligible full-budget runs. Early failures show the epoch in which the objective diverged.","",
+                  "| Dataset | Head | Score only | Seed 0 % | Seed 1 % | Seed 2 % | Eligible mean % | Raw trace / init | Raw covariance rank |",
+                  "|---|---|---|---:|---:|---:|---:|---:|---:|"])
+    for (dataset,norm,method),observations in sorted(groups.items()):
+        cells={}
+        for r in observations:
+            acc=r.get("backbone_validation_accuracy")
+            if acc is not None:
+                cells[r["seed"]]=f"{100*acc:.2f}"+("†" if r["status"]=="diverged" else "")
+            elif r["status"]=="diverged":
+                cells[r["seed"]]=f"failed e{r['epoch']+1}"
+            else:
+                cells[r["seed"]]=r["status"]
+        seeds=" | ".join(cells.get(i,"—") for i in range(3))
+        eligible=[r for r in observations if r["status"]=="completed"]
+        lines.append(f"| {dataset} | {norm} | {NAMES[method]} | {seeds} | {fmt(eligible,'backbone_validation_accuracy',2,100)} | {fmt(eligible,'raw_head_trace_ratio',4)} | {fmt(eligible,'raw_head_effective_rank')} |")
 
 
 def report():
@@ -370,16 +435,9 @@ def report():
     comparison_report(lines,rows,plan,"cifar","raw")
     lines.extend(["## Imagenette transfer","","Both comparisons share the raw projector. The selected result is exploratory and validation-selected.",""])
     comparison_report(lines,rows,plan,"imagenette","raw")
+    imagenette_measurements(lines,rows)
     lines.extend(["## Official CIFAR test","","The global lock permits evaluations only after all potentially dependent CIFAR selections resolve.",""])
-    off=[r for r in rows if r.get("backbone_test_accuracy") is not None]
-    if off:
-        lines.extend(["| Normalization | Method | β | Seeds | Official backbone % | Official 20-NN % |","|---|---|---:|---:|---:|---:|"])
-        for g in groups:
-            rs=[r for r in off if all(r[k]==g[k] for k in ("dataset","norm","method","weight","only"))]
-            if rs:
-                lines.append(f"| {g['norm']} | {NAMES[g['method']]} | {g['weight']:g} | {len(rs)} | {fmt(rs,'backbone_test_accuracy',2,100)} | {fmt(rs,'backbone_test_knn20',2,100)} |")
-    else:
-        lines.append("No new official-test measurement is available.")
+    official_measurements(lines,rows)
     lines.extend(["","## Candidate outcomes",""])
     for m in CANDIDATES:
         rs=[r for r in rows if r["method"]==m]
@@ -438,13 +496,7 @@ def report():
     lines.extend(["## Search accounting, ablations and incomplete work",""])
     stages=Counter(str(r["stage"]) for r in rows)
     lines.append("Resolved training trial counts by stage are "+", ".join(f"{k} ({v})" for k,v in sorted(stages.items()))+". The initial CIFAR candidate screen uses one seed per coefficient. The two best eligible configurations receive two further seeds. [Configuration groups](evidence/groups.csv) · [Validation selections and contingent slots](evidence/aggregate.json)")
-    ablated=[g for g in groups if g["only"]]
-    if ablated:
-        lines.extend(["","| Score-only ablation | Norm | Seeds | Backbone validation % | Raw trace / init | Covariance rank |",
-                      "|---|---|---|---:|---:|---:|"])
-        for g in ablated:
-            rs=[r for r in rows if all(r[k]==g[k] for k in ("dataset","method","norm","weight","only")) and r["status"] in FINAL]
-            lines.append(f"| {g['dataset']} {NAMES[g['method']]} | {g['norm']} | {g['seeds']} | {fmt(rs,'backbone_validation_accuracy',2,100)} | {fmt(rs,'raw_head_trace_ratio',4)} | {fmt(rs,'raw_head_effective_rank')} |")
+    ablation_measurements(lines,rows)
     failed=[r for r in rows if r["status"] in {"blocked","diverged","invalid_calibration","collapsed"}]
     if failed:
         lines.extend(["","| Run | Status | Last complete epoch | Frozen validation % | Raw covariance rank | Reason |","|---|---|---:|---:|---:|---|"])

@@ -1,5 +1,6 @@
 """Record intermediate optimizer evidence when a score first reaches large magnitude."""
 import argparse
+import errno
 import time
 
 from .common import OUT, read_json, save_json
@@ -23,7 +24,15 @@ def snapshot():
         if prior and (not prior[-1]["optimizer_finite"] or epoch < prior[-1]["epoch"]+10): continue
         score=last["normalized_score"]
         if not isinstance(score,(float,int)) or abs(score)<1e8: continue
-        health=inspect_checkpoint(folder)
+        try:
+            health=inspect_checkpoint(folder)
+        except OSError as exc:
+            if exc.errno != errno.ESTALE:
+                raise
+            # The trainer atomically replaces the checkpoint at every epoch.
+            # A network filesystem can invalidate an open mapping at replacement.
+            print("Checkpoint replaced during observation, retrying at the next poll:", row["key"], flush=True)
+            continue
         save_json(path,prior+[health])
         if not health["optimizer_finite"]:
             print(row["key"],health,flush=True)
