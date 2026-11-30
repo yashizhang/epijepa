@@ -43,7 +43,7 @@ def parameter_norm(term, net):
     if not term.requires_grad:
         return term.new_zeros(())
     grads = torch.autograd.grad(term, tuple(net.parameters()), retain_graph=True, allow_unused=True)
-    return torch.stack([g.detach().float().norm() for g in grads if g is not None]).norm()
+    return torch.stack([g.detach().double().norm() for g in grads if g is not None]).norm()
 
 
 def term_gradients(align, regularization, net):

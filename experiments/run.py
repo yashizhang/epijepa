@@ -8,9 +8,10 @@ import time
 import traceback
 from pathlib import Path
 
+import numpy as np
 import torch
 
-from .common import (METHODS, OUT, PROTOCOL, Run, Timer, json_safe, preserve_rng, provenance,
+from .common import (METHODS, OUT, ROOT, PROTOCOL, Run, Timer, json_safe, preserve_rng, provenance,
                      read_json, restore_rng, rng_state, save_checkpoint, save_json)
 from .metrics import describe, term_gradients
 from .objectives import Diverged, InvalidCalibration, calibration, terms
@@ -26,7 +27,12 @@ def build(spec, device):
 
 def measure_features(adapter, timer, initial=None):
     with timer.measure("diagnostics"), preserve_rng(timer.cuda):
-        return describe(adapter.fixed_features(),initial)
+        features = adapter.fixed_features()
+        for location,x in features.items():
+            if not np.isfinite(x).all():
+                save_json(adapter.spec.folder/"nonfinite-features.json",dict(location=location,nonfinite=int((~np.isfinite(x)).sum())))
+                raise Diverged(f"nonfinite unaugmented evaluation features at {location}")
+        return describe(features,initial)
 
 
 def progress(spec, status, **extras):
@@ -84,9 +90,15 @@ def execute(spec, dev, *, stop_epoch=None):
                     selection=PROTOCOL["selection"],upstream=PROTOCOL["upstream"],lejepa=PROTOCOL["lejepa_revision"],
                     device=dev,**provenance())
     identity = ("run","dataset_recipe","auxiliary","reference_scores","collapse","code_sha256","packages","device")
+    # A documented diagnostics-only transition may resume a prior training trajectory.
+    predecessors=read_json(ROOT/"configs/instrumentation_revisions.json",{}).get(resolved["code_sha256"],[])
+    compatible={resolved["code_sha256"],*predecessors}
     if (f/"config.json").exists():
         old = read_json(f/"config.json")
         changed = [k for k in identity if old[k] != resolved[k]]
+        if changed==["code_sha256"] and old["code_sha256"] in predecessors:
+            save_json(f/("instrumentation-"+resolved["code_sha256"][:12]+".json"),resolved)
+            changed=[]
         if changed:
             raise ValueError(f"existing run differs in {changed}: {f}")
     else:
@@ -101,7 +113,7 @@ def execute(spec, dev, *, stop_epoch=None):
     history, epoch, cal = [], 0, None
     if path.exists():
         ck = torch.load(path,map_location="cpu",weights_only=False)
-        if ck["run"] != resolved["run"] or ck["code_sha256"] != resolved["code_sha256"]:
+        if ck["run"] != resolved["run"] or ck["code_sha256"] not in compatible:
             raise ValueError(f"checkpoint identity mismatch: {path}")
         adapter.net.load_state_dict(ck["net"])
         adapter.opt.load_state_dict(ck["optimizer"])
@@ -164,14 +176,28 @@ def execute(spec, dev, *, stop_epoch=None):
                   calibration=cal,final_fixed=final["fixed"],cost=timings,code_revision=resolved["code_revision"])
     if spec.dataset == "imagenette" and not spec.pilot:
         result.update(online_final=final["online_validation_accuracy"],online_best=max(x["online_validation_accuracy"] for x in history))
+    reason={}
+    if not spec.pilot:
+        from .health import final_health
+        health=final_health(f)
+        result["optimizer_health"]=health
+        if not health["optimizer_finite"]:
+            status="diverged"
+            result["status"]=status
+            reason["reason"]=f"Nonfinite AdamW state at full schedule: {health['nonfinite_optimizer_coordinates']}. Frozen probes retained."
     save_json(f/"result.json",result)
-    return progress(spec,status,epochs=epochs,updates=updates*epochs,**timings)
+    return progress(spec,status,epochs=epochs,updates=updates*epochs,**reason,**timings)
 
 
 def official(spec, device):
     lock = read_json(OUT/"cifar-selection.json")
     if not lock or spec.key not in lock["official_runs"] or spec.dataset != "cifar" or spec.pilot or spec.only:
         raise ValueError("Official evaluation requires this run to be listed in the global validation-selection lock")
+    from .plan import Plan
+    from .queue import locked
+    with locked(OUT/"locks/manifest.lock"):
+        if Plan().build().test_lock != lock:
+            raise ValueError("Current validation-only eligibility differs from the saved selection lock")
     dest = spec.folder/"official.json"
     if dest.exists():
         return
@@ -205,6 +231,10 @@ def main():
             official(spec,device)
         else:
             execute(spec,device)
+    except Diverged as exc:
+        if test:
+            raise
+        progress(spec,"diverged",reason=str(exc))
     except Exception as exc:
         if not test:
             progress(spec,"blocked",reason=f"{type(exc).__name__}: {exc}",traceback=traceback.format_exc())

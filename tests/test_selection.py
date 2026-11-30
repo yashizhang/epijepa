@@ -9,6 +9,7 @@ def finish(row,accuracy=.7,status="completed"):
     spec=Run(**row["run"])
     save_json(spec.folder/"status.json",dict(status=status,run=row["run"]))
     if status in ("completed","collapsed"):
+        save_json(spec.folder/"optimizer-final.json",{"optimizer_finite":True})
         save_json(spec.folder/"result.json",{"metrics":{"backbone":{"validation_accuracy":accuracy}}})
 
 

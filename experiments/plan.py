@@ -26,6 +26,9 @@ class Plan:
             return self.jobs[key]
         status_path = spec.folder/("official-status.json" if official else "status.json")
         status = read_json(status_path,{"status":"pending"})
+        if not official and status["status"] in FINAL:
+            from .health import reconcile_full_result
+            status = reconcile_full_result(spec.folder,status)
         if official and (spec.folder/"official.json").is_file():
             status = {"status":"completed"}
         row = {"key":key,"run":dataclasses.asdict(spec),"stage":stage,"official":official,**status}

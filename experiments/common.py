@@ -142,7 +142,7 @@ def provenance():
     sources = [ROOT / x for x in ("configs/protocol.json", "cifar/train.py", "imagenette/train.py",
                                    "imagenette/probe.py", "epiplexity.py", "experiments/common.py",
                                    "experiments/metrics.py", "experiments/cifar.py", "experiments/imagenette.py",
-                                   "experiments/objectives.py", "experiments/run.py")]
+                                   "experiments/objectives.py", "experiments/health.py", "experiments/run.py")]
     sources.extend(sorted((ROOT / "regularizers").glob("*.py")))
     digest = hashlib.sha256()
     for path in sources:
