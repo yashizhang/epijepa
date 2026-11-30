@@ -142,7 +142,14 @@ def execute(spec, dev, *, stop_epoch=None):
         try:
             log = run_epoch(adapter,e,cal,timer,monitor,updates)
         except Diverged as exc:
-            return progress(spec,"diverged",reason=str(exc),last_complete_epoch=e,seconds=timer.values,peak_bytes=timer.peaks)
+            with timer.measure("failure_checkpoint_io"):
+                save_checkpoint(f/"failure-state.pt",dict(run=resolved["run"],code_sha256=resolved["code_sha256"],
+                    epoch=e+1,last_complete_epoch=e,reason=str(exc),diagnostics=read_json(f/"nonfinite.json"),
+                    net=adapter.net.state_dict(),optimizer=adapter.opt.state_dict(),adapter=adapter.state_dict(),
+                    streams=adapter.streams.state_dict(),rng=rng_state(cuda),calibration=cal))
+            wall=previous_wall+time.perf_counter()-started
+            return progress(spec,"diverged",reason=str(exc),last_complete_epoch=e,seconds=timer.values,
+                            peak_bytes=timer.peaks,total_wall_seconds=wall,total_gpu_hours=wall/3600 if cuda else 0.)
         elapsed = timer.values["training"]-before
         log.update(training_seconds=elapsed,examples_per_second=updates*adapter.batch/elapsed)
         if spec.dataset == "imagenette" and not spec.pilot:
