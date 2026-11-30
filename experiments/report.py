@@ -28,7 +28,9 @@ def table(path,rows):
     buf=io.StringIO()
     w=csv.DictWriter(buf,fieldnames=cols,lineterminator="\n")
     w.writeheader()
-    w.writerows(rows)
+    for row in rows:
+        w.writerow({k:json.dumps(v,separators=(",",":"),allow_nan=False) if isinstance(v,(dict,list,tuple)) else v
+                    for k,v in row.items()})
     atomic(path,lambda f:f.write(buf.getvalue().encode()))
 
 
