@@ -61,7 +61,13 @@ def main():
                 if args.once: raise
                 time.sleep(55)
                 continue
-            if args.once or not ongoing:
+            if not ongoing:
+                from .report import report
+                from .audit_results import main as audit_results
+                report()
+                audit_results()
+                return
+            if args.once:
                 return
             time.sleep(55)
 

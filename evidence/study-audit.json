@@ -4,31 +4,12 @@
  "errors": [],
  "counts": {
   "training/collapsed": 1,
-  "training/completed": 11,
-  "training/pending": 26,
-  "training/running": 28
+  "training/completed": 15,
+  "training/diverged": 6,
+  "training/pending": 15,
+  "training/running": 30
  },
  "unfinished": [
-  {
-   "key": "cifar-bn-local-w0.01-s0",
-   "status": "running",
-   "reason": null
-  },
-  {
-   "key": "cifar-bn-local-w0.03-s0",
-   "status": "running",
-   "reason": null
-  },
-  {
-   "key": "cifar-bn-local-w0.1-s0",
-   "status": "running",
-   "reason": null
-  },
-  {
-   "key": "cifar-bn-local-w0.3-s0",
-   "status": "running",
-   "reason": null
-  },
   {
    "key": "cifar-bn-local-w1-s0",
    "status": "running",
@@ -91,22 +72,22 @@
   },
   {
    "key": "cifar-raw-local-w0.03-s0",
-   "status": "pending",
+   "status": "running",
    "reason": null
   },
   {
    "key": "cifar-raw-local-w0.1-s0",
-   "status": "pending",
+   "status": "running",
    "reason": null
   },
   {
    "key": "cifar-raw-local-w0.3-s0",
-   "status": "pending",
+   "status": "running",
    "reason": null
   },
   {
    "key": "cifar-raw-local-w1-s0",
-   "status": "pending",
+   "status": "running",
    "reason": null
   },
   {
@@ -246,37 +227,12 @@
   },
   {
    "key": "imagenette-raw-slice-w0.1-s0",
-   "status": "pending",
+   "status": "running",
    "reason": null
   },
   {
    "key": "imagenette-raw-slice-w0.2-s0",
-   "status": "pending",
-   "reason": null
-  },
-  {
-   "key": "imagenette-raw-cond-w0.01-s0",
-   "status": "pending",
-   "reason": null
-  },
-  {
-   "key": "imagenette-raw-cond-w0.02-s0",
-   "status": "pending",
-   "reason": null
-  },
-  {
-   "key": "imagenette-raw-cond-w0.05-s0",
-   "status": "pending",
-   "reason": null
-  },
-  {
-   "key": "imagenette-raw-cond-w0.1-s0",
-   "status": "pending",
-   "reason": null
-  },
-  {
-   "key": "imagenette-raw-cond-w0.2-s0",
-   "status": "pending",
+   "status": "running",
    "reason": null
   }
  ],
@@ -485,18 +441,6 @@
   {
    "dataset": "imagenette",
    "method": "slice",
-   "norm": "raw",
-   "stage": "4-only",
-   "seeds": [
-    0
-   ],
-   "maximum_runs": 1,
-   "status": "pending",
-   "depends_on": "five frozen validation results or scientific failures"
-  },
-  {
-   "dataset": "imagenette",
-   "method": "cond",
    "norm": "raw",
    "stage": "4-only",
    "seeds": [

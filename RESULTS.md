@@ -1,6 +1,6 @@
 # EpiJEPA study results
 
-Snapshot at 2026-11-30 17:22 UTC. The resolved benchmark training manifest contains 1 collapsed, 11 completed, 26 pending, 28 running. An additional 18 groups depend on earlier measurements. The run table includes every resolved configuration, seed, epoch count, failure reason and artifact path. [Per-run observations](evidence/runs.csv) · [Manifest](../artifacts/manifest.json)
+Snapshot at 2026-11-30 17:35 UTC. The resolved benchmark training manifest contains 1 collapsed, 15 completed, 6 diverged, 15 pending, 30 running. An additional 17 groups depend on earlier measurements. The run table includes every resolved configuration, seed, epoch count, failure reason and artifact path. [Per-run observations](evidence/runs.csv) · [Manifest](../artifacts/manifest.json)
 
 ## External reference results
 
@@ -54,8 +54,9 @@ No new official-test measurement is available.
 
 ### LocalEpi
 
-No full-schedule frozen probe for LocalEpi is available. The matched experiments have yet to establish variance retention, dimensional diversity, semantic accuracy or relative training cost.
-Saved AdamW states contain nonfinite coordinates in 5 LocalEpi runs. The per-run table gives the observed epoch, number of affected moments and skipped optimizer steps. Full-schedule probe observations are retained when available.
+The 4 full-schedule runs with agreement span 24.86%–28.92% frozen validation accuracy across the measured recipes and weights.
+Across 4 completed seed-0 weights on cifar reference, the Spearman correlations of the final normalized score are backbone accuracy +0.60, raw trace +1.00, sample norm +0.80, covariance rank -0.80. These associations use the same validation sweep as selection.
+Saved AdamW states contain nonfinite coordinates in 6 LocalEpi runs. The per-run table gives the observed epoch, number of affected moments and skipped optimizer steps. Full-schedule probe observations are retained when available.
 
 ### SliceEpi
 
@@ -64,14 +65,21 @@ No full-schedule frozen probe for SliceEpi is available. The matched experiments
 ### CondEpi
 
 No full-schedule frozen probe for CondEpi is available. The matched experiments have yet to establish variance retention, dimensional diversity, semantic accuracy or relative training cost.
+6 configurations have recorded scientific failure flags. Their terminal reasons and observed metrics remain in the run table.
 
 ## Search accounting, ablations and incomplete work
 
-Resolved training trial counts by stage are 1 (9), 2 (38), 4 (19). The initial CIFAR candidate screen uses one seed per coefficient. The two best eligible configurations receive two further seeds. [Configuration groups](evidence/groups.csv) · [Validation selections and contingent slots](evidence/aggregate.json)
+Resolved training trial counts by stage are 1 (9), 2 (38), 4 (19), 4-only (1). The initial CIFAR candidate screen uses one seed per coefficient. The two best eligible configurations receive two further seeds. [Configuration groups](evidence/groups.csv) · [Validation selections and contingent slots](evidence/aggregate.json)
 
 | Run | Status | Last complete epoch | Reason |
 |---|---|---:|---|
 | cifar-raw-align-w0-s2 | collapsed | 100 | Raw-head trace below the declared threshold |
+| imagenette-raw-cond-w0.01-s0 | diverged | 14 | nonfinite objective in epoch 15, step 7 |
+| imagenette-raw-cond-w0.02-s0 | diverged | 10 | nonfinite objective in epoch 11, step 10 |
+| imagenette-raw-cond-w0.05-s0 | diverged | 1 | nonfinite objective in epoch 2, step 4 |
+| imagenette-raw-cond-w0.1-s0 | diverged | 0 | nonfinite objective in epoch 1, step 27 |
+| imagenette-raw-cond-w0.2-s0 | diverged | 0 | nonfinite objective in epoch 1, step 25 |
+| imagenette-raw-cond-w1-s0-only | diverged | 0 | nonfinite objective in epoch 1, step 22 |
 
 ## Implementation checks and cost
 
@@ -85,6 +93,8 @@ In the fixed synthetic check all three methods assigned a positive score to a co
 
 The plots use seed 0. Where selection is pending, trajectory panels show β=0.1 or λ=0.05 for candidates. Spectrum legends give the last measured epoch. The cost and trajectory panels can include ongoing runs.
 
+2 early failures lacked an original epoch checkpoint. Independent diagnostic replays reconstructed saved training state under the original configurations, capped at the original failure epoch. 0 repeated the nonfinite objective at the same update. Primary failure logs and replays have distinct artifact paths. [Replay inventory](evidence/failure_replays.csv)
+
 The first Imagenette profiling job recorded 6 startup failures because its container lacked the Git executable. Reading the mounted checkout revision directly allowed the rerun to proceed. [Attempt log inventory](evidence/attempts.csv)
 
 - [Pilot throughput](evidence/figures/pilot_throughput.png)
@@ -94,4 +104,4 @@ The first Imagenette profiling job recorded 6 startup failures because its conta
 - [Covariance spectra](evidence/figures/covariance_spectra.png)
 - [Training cost](evidence/figures/training_cost.png)
 
-[Launch, resume, evaluation and regeneration commands](METHOD.md) · [Raw-feature trajectories](evidence/trajectories.csv) · [Reference audit](REFERENCE_AUDIT.md)
+[Launch, resume, evaluation and regeneration commands](METHOD.md) · [Raw-feature trajectories](evidence/trajectories.csv) · [Losses, auxiliary learning curves and scale saturation](evidence/objectives.csv) · [Reference audit](REFERENCE_AUDIT.md)
