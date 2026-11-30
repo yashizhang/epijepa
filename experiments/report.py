@@ -326,7 +326,12 @@ def comparison_report(lines,rows,plan,ds,comp):
         other=[r for r in rows if r["dataset"]==ds and r["status"] in FINAL and r["method"]=="epi" and r["weight"]==.2 and not r["only"]]
         comparisons.insert(3,("epi",other))
     for m,rs in comparisons:
-        if not rs: continue
+        if not rs:
+            norm="bn" if comp=="reference" else "raw"
+            decision=plan.selections.get(f"{ds}/{norm}/{m}")
+            if m in CANDIDATES and decision and decision["weight"] is None:
+                lines.append(f"| {NAMES[m]} | No eligible weight | "+" | ".join(["—"]*8)+" |")
+            continue
         seeds=", ".join(str(r["seed"]) for r in rs)
         lines.append(f"| {NAMES[m]} | {rs[0]['weight']:g} | {seeds} | {fmt(rs,'backbone_validation_accuracy',2,100)} | {fmt(rs,'backbone_knn20',2,100)} | {fmt(rs,'raw_head_trace',4)} | {fmt(rs,'raw_head_trace_ratio',4)} | {fmt(rs,'raw_head_effective_rank',2)} | {fmt(rs,'loss_input_effective_rank',2)} | {fmt(rs,'training_hours',2)} |")
     lines.append("")
@@ -428,7 +433,8 @@ def ablation_measurements(lines,rows):
         for r in observations:
             acc=r.get("backbone_validation_accuracy")
             if acc is not None:
-                cells[r["seed"]]=f"{100*acc:.2f}"+("†" if r["status"]=="diverged" else "")
+                suffix={"diverged":"†","collapsed":" (collapsed)"}.get(r["status"],"")
+                cells[r["seed"]]=f"{100*acc:.2f}"+suffix
             elif r["status"]=="diverged":
                 cells[r["seed"]]=f"failed e{r['epoch']+1}"
             else:
@@ -584,9 +590,6 @@ def report():
             lines.append(f"No full-schedule frozen probe for {NAMES[m]} is available. The matched experiments have yet to establish variance retention, dimensional diversity, semantic accuracy or relative training cost.")
         if probed and len(probed)>len(measured):
             lines.append(f"{len(probed)-len(measured)} full-budget agreement runs have frozen probes alongside nonfinite optimizer state. Their per-seed accuracies remain in the failure table.")
-        if measured:
-            vals=[r["backbone_validation_accuracy"]*100 for r in measured]
-            lines.append(f"The {len(measured)} full-schedule runs with agreement span {min(vals):.2f}%–{max(vals):.2f}% frozen validation accuracy across the measured recipes and weights.")
         for ds,comp in COMPARISONS:
             screen=[r for r in measured if relevant(r,ds,comp) and r["seed"]==0]
             if len(screen)>=3:
@@ -599,7 +602,7 @@ def report():
                     if len(set(scores))>1 and len(set(outcomes))>1:
                         associations.append(f"{label} {float(spearmanr(scores,outcomes).statistic):+.2f}")
                 if associations:
-                    lines.append(f"Across {len(screen)} completed seed-0 weights on {ds} {comp}, the Spearman correlations of the final normalized score are "+", ".join(associations)+". These associations use the same validation sweep as selection.")
+                    lines.append(f"Across {len(screen)} seed-0 weights with a full schedule and finite optimizer state on {ds} {comp}, the Spearman correlations of the final normalized score are "+", ".join(associations)+". These associations use the same validation sweep as selection.")
             w=choice_weight(plan,ds,comp,m)
             selected=[r for r in measured if relevant(r,ds,comp) and r["weight"]==w]
             if not selected:
@@ -626,8 +629,6 @@ def report():
         if unhealthy:
             lines.append(f"Saved AdamW states contain nonfinite coordinates in {len(unhealthy)} {NAMES[m]} runs. The per-run table gives the observed epoch, number of affected moments and skipped optimizer steps. Full-schedule probe observations are retained when available.")
         if failed: lines.append(f"{len(failed)} configurations have recorded scientific failure flags. Their terminal reasons and observed metrics remain in the run table.")
-        only=[r for r in rs if r["only"] and r["status"] in FINAL]
-        if only: lines.append(f"{len(only)} full-schedule score-only trials have frozen probe measurements. [Per-configuration means and sample SDs](evidence/groups.csv)")
         lines.append("")
     lines.extend(["## Search accounting, ablations and incomplete work",""])
     stages=Counter(str(r["stage"]) for r in rows)
