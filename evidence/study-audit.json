@@ -3,70 +3,12 @@
  "identical_upstream_files": true,
  "errors": [],
  "counts": {
-  "training/pending": 38,
+  "training/collapsed": 1,
+  "training/completed": 11,
+  "training/pending": 26,
   "training/running": 28
  },
  "unfinished": [
-  {
-   "key": "cifar-bn-align-w0-s0",
-   "status": "running",
-   "reason": null
-  },
-  {
-   "key": "cifar-bn-align-w0-s1",
-   "status": "running",
-   "reason": null
-  },
-  {
-   "key": "cifar-bn-align-w0-s2",
-   "status": "running",
-   "reason": null
-  },
-  {
-   "key": "cifar-bn-epi-w0.3-s0",
-   "status": "running",
-   "reason": null
-  },
-  {
-   "key": "cifar-bn-epi-w0.3-s1",
-   "status": "running",
-   "reason": null
-  },
-  {
-   "key": "cifar-bn-epi-w0.3-s2",
-   "status": "running",
-   "reason": null
-  },
-  {
-   "key": "cifar-raw-sigreg-w10-s0",
-   "status": "running",
-   "reason": null
-  },
-  {
-   "key": "cifar-raw-sigreg-w10-s1",
-   "status": "running",
-   "reason": null
-  },
-  {
-   "key": "cifar-raw-sigreg-w10-s2",
-   "status": "running",
-   "reason": null
-  },
-  {
-   "key": "cifar-raw-align-w0-s0",
-   "status": "running",
-   "reason": null
-  },
-  {
-   "key": "cifar-raw-align-w0-s1",
-   "status": "running",
-   "reason": null
-  },
-  {
-   "key": "cifar-raw-align-w0-s2",
-   "status": "running",
-   "reason": null
-  },
   {
    "key": "cifar-bn-local-w0.01-s0",
    "status": "running",
@@ -89,62 +31,62 @@
   },
   {
    "key": "cifar-bn-local-w1-s0",
-   "status": "pending",
+   "status": "running",
    "reason": null
   },
   {
    "key": "cifar-bn-slice-w0.01-s0",
-   "status": "pending",
+   "status": "running",
    "reason": null
   },
   {
    "key": "cifar-bn-slice-w0.03-s0",
-   "status": "pending",
+   "status": "running",
    "reason": null
   },
   {
    "key": "cifar-bn-slice-w0.1-s0",
-   "status": "pending",
+   "status": "running",
    "reason": null
   },
   {
    "key": "cifar-bn-slice-w0.3-s0",
-   "status": "pending",
+   "status": "running",
    "reason": null
   },
   {
    "key": "cifar-bn-slice-w1-s0",
-   "status": "pending",
+   "status": "running",
    "reason": null
   },
   {
    "key": "cifar-bn-cond-w0.01-s0",
-   "status": "pending",
+   "status": "running",
    "reason": null
   },
   {
    "key": "cifar-bn-cond-w0.03-s0",
-   "status": "pending",
+   "status": "running",
    "reason": null
   },
   {
    "key": "cifar-bn-cond-w0.1-s0",
-   "status": "pending",
+   "status": "running",
    "reason": null
   },
   {
    "key": "cifar-bn-cond-w0.3-s0",
-   "status": "pending",
+   "status": "running",
    "reason": null
   },
   {
    "key": "cifar-bn-cond-w1-s0",
-   "status": "pending",
+   "status": "running",
    "reason": null
   },
   {
    "key": "cifar-raw-local-w0.01-s0",
-   "status": "pending",
+   "status": "running",
    "reason": null
   },
   {

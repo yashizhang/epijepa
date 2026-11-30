@@ -1,6 +1,6 @@
 # EpiJEPA study results
 
-Snapshot at 2026-11-30 17:09 UTC. The resolved benchmark training manifest contains 38 pending, 28 running. An additional 18 groups depend on earlier measurements. The run table includes every resolved configuration, seed, epoch count, failure reason and artifact path. [Per-run observations](evidence/runs.csv) · [Manifest](../artifacts/manifest.json)
+Snapshot at 2026-11-30 17:22 UTC. The resolved benchmark training manifest contains 1 collapsed, 11 completed, 26 pending, 28 running. An additional 18 groups depend on earlier measurements. The run table includes every resolved configuration, seed, epoch count, failure reason and artifact path. [Per-run observations](evidence/runs.csv) · [Manifest](../artifacts/manifest.json)
 
 ## External reference results
 
@@ -14,21 +14,29 @@ These are published percentages. The reference CIFAR embedding covariance ranks 
 
 ## Reproduction of fixed controls
 
-Alignment has 0/3 full-schedule CIFAR probe results.
-EpiJEPA has 0/3 full-schedule CIFAR probe results.
-SIGReg has 0/3 full-schedule CIFAR probe results.
+Alignment has 3/3 full-schedule CIFAR probe results, with validation accuracy 68.10 ± 0.79% and a -0.09 percentage-point difference from the published validation mean.
+EpiJEPA has 3/3 full-schedule CIFAR probe results, with validation accuracy 77.65 ± 0.50% and a +0.10 percentage-point difference from the published validation mean.
+SIGReg has 3/3 full-schedule CIFAR probe results, with validation accuracy 78.36 ± 0.71% and a -0.05 percentage-point difference from the published validation mean.
+[Per-seed comparisons against the published validation table](evidence/reproduction.csv)
 
 ## Reference recipes on CIFAR-10
 
 Alignment, EpiJEPA and the three candidates use non-affine output BatchNorm. SIGReg uses raw outputs. Accuracies refer to the backbone. Multiple seeds are summarized with the sample SD.
 
-Frozen validation measurements for the fixed controls and selected configurations are pending.
+| Method | Weight | Seeds | Frozen validation % | 20-NN % | Raw trace | Raw trace / init | Raw covariance rank | Loss-input rank | Training GPU-h |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| Alignment | 0 | 0, 1, 2 | 68.10 ± 0.79 | 59.02 ± 0.67 | 7063.9579 ± 431.7720 | 14207581.8855 ± 1261071.2315 | 1.00 ± 0.00 | 1.00 ± 0.00 | 0.34 ± 0.00 |
+| SIGReg | 10 | 0, 1, 2 | 78.36 ± 0.71 | 74.95 ± 0.43 | 60.2990 ± 0.8224 | 121186.4325 ± 5776.8352 | 24.63 ± 1.76 | 24.63 ± 1.76 | 0.34 ± 0.00 |
+| EpiJEPA | 0.3 | 0, 1, 2 | 77.65 ± 0.50 | 74.27 ± 0.21 | 79.9208 ± 3.1792 | 160687.1350 ± 11340.5230 | 57.37 ± 1.98 | 57.40 ± 2.06 | 0.36 ± 0.00 |
 
 ## Standalone comparison on CIFAR-10
 
 The loss receives raw head outputs in every arm. Backbone normalization is retained.
 
-Frozen validation measurements for the fixed controls and selected configurations are pending.
+| Method | Weight | Seeds | Frozen validation % | 20-NN % | Raw trace | Raw trace / init | Raw covariance rank | Loss-input rank | Training GPU-h |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| Alignment | 0 | 0, 1, 2 | 39.67 ± 0.20 | 27.19 ± 1.43 | 0.0000 ± 0.0000 | 0.0002 ± 0.0001 | 47.04 ± 8.66 | 47.04 ± 8.66 | 0.34 ± 0.00 |
+| SIGReg | 10 | 0, 1, 2 | 78.36 ± 0.71 | 74.95 ± 0.43 | 60.2990 ± 0.8224 | 121186.4325 ± 5776.8352 | 24.63 ± 1.76 | 24.63 ± 1.76 | 0.34 ± 0.00 |
 
 ## Imagenette transfer
 
@@ -61,6 +69,10 @@ No full-schedule frozen probe for CondEpi is available. The matched experiments 
 
 Resolved training trial counts by stage are 1 (9), 2 (38), 4 (19). The initial CIFAR candidate screen uses one seed per coefficient. The two best eligible configurations receive two further seeds. [Configuration groups](evidence/groups.csv) · [Validation selections and contingent slots](evidence/aggregate.json)
 
+| Run | Status | Last complete epoch | Reason |
+|---|---|---:|---|
+| cifar-raw-align-w0-s2 | collapsed | 100 | Raw-head trace below the declared threshold |
+
 ## Implementation checks and cost
 
 FP64 directional derivatives cover each candidate and both halves of the held-out rollout. On CIFAR, a deterministic small-batch check reproduced calibration, one AdamW update and BatchNorm state for all three reference controls. A CPU continuation check reproduced the model, optimizer, calibration and RNG states exactly. [Candidate checks](evidence/candidate-validation.txt) · [Reference and resume checks](evidence/protocol-validation.txt)
@@ -76,6 +88,7 @@ The plots use seed 0. Where selection is pending, trajectory panels show β=0.1 
 The first Imagenette profiling job recorded 6 startup failures because its container lacked the Git executable. Reading the mounted checkout revision directly allowed the rerun to proceed. [Attempt log inventory](evidence/attempts.csv)
 
 - [Pilot throughput](evidence/figures/pilot_throughput.png)
+- [Validation accuracy](evidence/figures/validation_accuracy.png)
 - [Variance rank](evidence/figures/variance_rank.png)
 - [Scale behavior](evidence/figures/scale_behavior.png)
 - [Covariance spectra](evidence/figures/covariance_spectra.png)
